@@ -911,3 +911,146 @@ h1 {
   font-weight: 700;
   color: #7fe3ef;
 }
+
+
+/* ---------- Night mode screen ---------- */
+
+.night-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #8fe6f2;
+}
+
+.ai-pulse {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--cyan);
+  box-shadow: 0 0 8px var(--cyan);
+  animation: ai-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes ai-pulse {
+  0%,
+  100% {
+    opacity: 0.4;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+.badge-ai {
+  padding: 3px 7px;
+  border: 1px solid rgba(90, 215, 232, 0.3);
+  border-radius: 6px;
+  background: rgba(90, 215, 232, 0.1);
+  color: #7fe3ef;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.night-plan {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(8px, 1.4dvh, 12px);
+}
+
+.stages {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.stage {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  font-size: 9px;
+  font-weight: 600;
+  color: var(--dim);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.stage-dot {
+  width: 11px;
+  height: 11px;
+  border: 1px solid #22343d;
+  border-radius: 50%;
+  background: #1b2b34;
+  transition: background 0.25s ease, box-shadow 0.25s ease;
+}
+
+.stage.done .stage-dot {
+  border-color: #2f8f74;
+  background: #1f6b56;
+}
+
+.stage.active {
+  color: #8fe6f2;
+  font-weight: 700;
+}
+
+.stage.active .stage-dot {
+  border-color: var(--cyan);
+  background: var(--cyan);
+  box-shadow: 0 0 10px var(--cyan);
+}
+
+.wake-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: clamp(8px, 1.3dvh, 11px);
+  border-top: 1px solid #14222a;
+}
+
+.wake-label {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.wake-control {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+}
+
+.wake-control button {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid #1b2b34;
+  border-radius: 8px;
+  background: #0a1218;
+  color: #8fe6f2;
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.wake-control strong {
+  min-width: 42px;
+  text-align: center;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wake-left {
+  min-width: 72px;
+  text-align: right;
+  font-size: 10.5px;
+  color: var(--dim);
+  white-space: nowrap;
+}

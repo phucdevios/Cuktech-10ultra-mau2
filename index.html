@@ -163,6 +163,80 @@
       </section>
     </div>
 
+    <div class="view view-night" id="viewNight" hidden>
+      <section class="panel perf-hero">
+        <div class="perf-hero-row">
+          <div>
+            <div class="eyebrow night-eyebrow">
+              <span class="ai-pulse"></span>
+              AI QUA ĐÊM
+            </div>
+            <div class="total-watts"><span id="nightTotal">12.5</span><em>W</em></div>
+            <div class="total-meta">
+              <span>/ 120W Max</span>
+              <span class="badge-ai" id="nightBadge">Giảm 90% tải</span>
+            </div>
+          </div>
+          <label class="boost">
+            <span class="boost-title">AI</span>
+            <button class="switch" id="aiSwitch" type="button" role="switch" aria-checked="true" aria-label="Bật AI qua đêm"></button>
+            <span class="boost-sub" id="aiState">Đang bật</span>
+          </label>
+        </div>
+        <div class="chip-row">
+          <span class="chip">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <path d="M14 14.5V5a2 2 0 1 0-4 0v9.5a4 4 0 1 0 4 0z"/>
+            </svg>
+            <b id="nightTemp">26°C</b>
+          </span>
+          <span class="chip">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <path d="M4 17a9 9 0 1 1 16 0"/>
+              <path d="M12 14l4-4"/>
+            </svg>
+            <b id="nightCurrent">2.5A</b>
+          </span>
+          <span class="chip">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+              <path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/>
+            </svg>
+            <b id="nightWakeChip">06:00</b>
+          </span>
+        </div>
+      </section>
+
+      <section class="panel night-plan">
+        <div class="alloc-head">
+          <span class="eyebrow">LỘ TRÌNH SẠC QUA ĐÊM</span>
+          <span class="chart-note" id="wakeNote">Ngắt lúc 06:00</span>
+        </div>
+        <div class="stages" id="stages">
+          <div class="stage"><span class="stage-dot"></span><span>Sạc</span></div>
+          <div class="stage"><span class="stage-dot"></span><span>Ổn định</span></div>
+          <div class="stage"><span class="stage-dot"></span><span>Nhỏ giọt</span></div>
+          <div class="stage"><span class="stage-dot"></span><span>Ngắt</span></div>
+        </div>
+        <div class="wake-row">
+          <span class="wake-label">Thức dậy lúc</span>
+          <div class="wake-control">
+            <button id="wakeDown" type="button" aria-label="Sớm hơn 30 phút">−</button>
+            <strong id="wakeTime">06:00</strong>
+            <button id="wakeUp" type="button" aria-label="Muộn hơn 30 phút">+</button>
+          </div>
+          <span class="wake-left" id="wakeLeft">Còn 10h40</span>
+        </div>
+      </section>
+
+      <section class="panel alloc-panel">
+        <div class="alloc-head">
+          <span class="eyebrow">DÒNG AI CẤP CHO TỪNG CỔNG</span>
+          <span class="chart-note" id="nightAllocNote">4 cổng ngủ</span>
+        </div>
+        <div class="alloc-list" id="nightAllocList"></div>
+      </section>
+    </div>
+
     <nav class="modes" id="modes" aria-label="Chế độ sạc">
       <button class="mode active" type="button" data-mode="auto">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
