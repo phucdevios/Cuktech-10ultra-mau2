@@ -123,10 +123,10 @@ const DEVICE_CATALOG = [
 ];
 
 const PORTS = [
-  { id: 'C1', kind: 'C', tint: '#ff9a4d', on: true, deviceIdx: 0, detecting: false },
-  { id: 'C2', kind: 'C', tint: '#5ad7e8', on: true, deviceIdx: 2, detecting: false },
-  { id: 'C3', kind: 'C', tint: '#4bd0a0', on: true, deviceIdx: 7, detecting: false },
-  { id: 'A1', kind: 'A', tint: '#b98cff', on: true, deviceIdx: 9, detecting: false },
+  { id: 'C1', kind: 'C', tint: '#ff9a4d', on: true, deviceIdx: 0, detecting: false, timerOff: null, timerOn: null },
+  { id: 'C2', kind: 'C', tint: '#5ad7e8', on: true, deviceIdx: 2, detecting: false, timerOff: null, timerOn: null },
+  { id: 'C3', kind: 'C', tint: '#4bd0a0', on: true, deviceIdx: 7, detecting: false, timerOff: null, timerOn: null },
+  { id: 'A1', kind: 'A', tint: '#b98cff', on: true, deviceIdx: 9, detecting: false, timerOff: null, timerOn: null },
 ];
 
 const MAX_TOTAL = 120;
@@ -164,6 +164,7 @@ const nightAllocListEl = document.getElementById('nightAllocList');
 const stagesEl = document.getElementById('stages');
 
 const els = {
+  statusTime: document.getElementById('statusTime'),
   loadPercent: document.getElementById('loadPercent'),
   totalWatts: document.getElementById('totalWatts'),
   powerBarFill: document.getElementById('powerBarFill'),
@@ -199,6 +200,19 @@ function formatClock(min) {
   return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 }
 
+function timerAhead(at) {
+  return (at - state.nowMin + 1440) % 1440;
+}
+
+function nextTimer(p) {
+  const list = [];
+  if (p.timerOff !== null) list.push({ kind: 'off', at: p.timerOff, ahead: timerAhead(p.timerOff) });
+  if (p.timerOn !== null) list.push({ kind: 'on', at: p.timerOn, ahead: timerAhead(p.timerOn) });
+  if (!list.length) return null;
+  list.sort((a, b) => a.ahead - b.ahead);
+  return list[0];
+}
+
 function buildPorts() {
   portsEl.innerHTML = '';
   PORTS.forEach((p) => {
@@ -210,7 +224,7 @@ function buildPorts() {
         <span class="port-icon">${p.kind === 'C' ? icons.usbC : icons.usbA}</span>
         <button class="switch" type="button" role="switch" aria-checked="${p.on}" aria-label="Bật tắt cổng ${p.id}"></button>
       </div>
-      <div class="port-name"><strong>${p.id}</strong><span>${CHARGER[p.id].max}W</span></div>
+      <div class="port-name"><strong>${p.id}</strong><span>${CHARGER[p.id].max}W</span><span class="port-timer"></span></div>
       <div class="port-watts"><span class="val">0.0</span><em>W</em></div>
       <div class="port-vi">—</div>
       <div class="port-foot">
@@ -234,6 +248,7 @@ function buildPorts() {
       vi: card.querySelector('.port-vi'),
       proto: card.querySelector('.proto'),
       device: card.querySelector('.device'),
+      timer: card.querySelector('.port-timer'),
     });
   });
 }
@@ -471,6 +486,7 @@ function render() {
   els.effBadge.textContent = eff + '% hiệu suất';
 
   els.tempValue.textContent = temp + '°C';
+  els.statusTime.textContent = formatClock(state.nowMin);
 
   // Performance view
   els.perfTotal.textContent = total.toFixed(1);
@@ -522,6 +538,9 @@ function render() {
     r.proto.textContent = p.proto;
     r.proto.className = 'proto proto-' + p.protoKey;
     r.device.textContent = p.deviceName;
+
+    const next = nextTimer(p);
+    r.timer.textContent = next ? `${next.kind === 'off' ? 'Tắt' : 'Bật'} ${formatClock(next.at)}` : '';
 
     const fill = barRefs.get(p.id).fill;
     fill.style.height = (p.on ? Math.max(6, (p.w / max) * 100) : 4) + '%';
@@ -582,6 +601,24 @@ function selectDevice(id, idx) {
   if (state.openId === id && !sheetEl.hidden) openSheet(id);
 }
 
+function timerRow(kind, label, value) {
+  if (value === null) {
+    return `<div class="timer-row">
+      <span class="timer-label">${label}</span>
+      <button class="timer-set" type="button" data-kind="${kind}">+ Đặt hẹn</button>
+    </div>`;
+  }
+  return `<div class="timer-row">
+    <span class="timer-label">${label}</span>
+    <div class="timer-ctl">
+      <button class="timer-step" type="button" data-kind="${kind}" data-delta="-30" aria-label="Sớm hơn 30 phút">−</button>
+      <strong>${formatClock(value)}</strong>
+      <button class="timer-step" type="button" data-kind="${kind}" data-delta="30" aria-label="Muộn hơn 30 phút">+</button>
+      <button class="timer-clear" type="button" data-kind="${kind}" aria-label="Bỏ hẹn">✕</button>
+    </div>
+  </div>`;
+}
+
 function openSheet(id) {
   const p = PORTS.find((port) => port.id === id);
   if (!p) return;
@@ -610,6 +647,13 @@ function openSheet(id) {
       <div><dt>Công suất tối đa cổng</dt><dd>${charger.max}W</dd></div>
     </dl>
     ${fallback}
+    <div class="sheet-timers">
+      <div class="eyebrow">HẸN GIỜ BẬT / TẮT</div>
+      <div class="timer-list">
+        ${timerRow('off', 'Tắt cổng lúc', p.timerOff)}
+        ${timerRow('on', 'Bật cổng lúc', p.timerOn)}
+      </div>
+    </div>
     <div class="sheet-devices">
       <div class="eyebrow">THIẾT BỊ CẮM THỬ (MỌI CỔNG ĐỀU THỬ ĐƯỢC)</div>
       <div class="device-list">
@@ -631,7 +675,66 @@ function openSheet(id) {
   sheetEl.querySelectorAll('.device-option').forEach((btn) => {
     btn.addEventListener('click', () => selectDevice(p.id, Number(btn.dataset.idx)));
   });
+
+  sheetEl.querySelectorAll('.timer-set').forEach((btn) => {
+    btn.addEventListener('click', () => setTimer(p.id, btn.dataset.kind, (state.nowMin + 30) % 1440));
+  });
+  sheetEl.querySelectorAll('.timer-step').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.kind === 'off' ? 'timerOff' : 'timerOn';
+      const cur = p[key] === null ? state.nowMin + 30 : p[key];
+      setTimer(p.id, btn.dataset.kind, (cur + Number(btn.dataset.delta) + 1440) % 1440);
+    });
+  });
+  sheetEl.querySelectorAll('.timer-clear').forEach((btn) => {
+    btn.addEventListener('click', () => setTimer(p.id, btn.dataset.kind, null));
+  });
 }
+
+function setTimer(id, kind, at) {
+  const p = PORTS.find((port) => port.id === id);
+  if (!p) return;
+  if (kind === 'off') {
+    p.timerOff = at;
+  } else {
+    p.timerOn = at;
+  }
+  render();
+  if (state.openId === id && !sheetEl.hidden) openSheet(id);
+}
+
+// One simulated minute passes every second, so a scheduled action set a few
+// minutes ahead actually fires while the demo is open.
+function applyTimers() {
+  let changed = false;
+  PORTS.forEach((p) => {
+    if (p.timerOff !== null && p.timerOff === state.nowMin) {
+      p.timerOff = null;
+      if (p.on) {
+        clearTimeout(detectTimers.get(p.id));
+        p.detecting = false;
+        p.on = false;
+        changed = true;
+      }
+    }
+    if (p.timerOn !== null && p.timerOn === state.nowMin) {
+      p.timerOn = null;
+      if (!p.on) {
+        p.on = true;
+        detect(p.id);
+        changed = true;
+      }
+    }
+  });
+  return changed;
+}
+
+setInterval(() => {
+  state.nowMin = (state.nowMin + 1) % 1440;
+  const changed = applyTimers();
+  render();
+  if (changed && state.openId && !sheetEl.hidden) openSheet(state.openId);
+}, 1000);
 
 function closeSheet() {
   state.openId = null;
