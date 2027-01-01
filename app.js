@@ -390,6 +390,48 @@ function loadRgb(pct) {
   return a[1].map((v, i) => Math.round(v + (b[1][i] - v) * t));
 }
 
+function mixRgb(a, b, t) {
+  return a.map((v, i) => Math.round(v + (b[i] - v) * t));
+}
+
+// The ring is painted with a gradient whose stops keep mixing the current load
+// colour with cyan, indigo and amber, and the whole gradient is rotated every
+// frame so the colour appears to run around the circle while current flows.
+const flowGrad = document.getElementById('ringFlow');
+const flowStops = flowGrad.querySelectorAll('stop');
+let flowActive = false;
+let flowSpeed = 60;
+let flowAngle = 0;
+let flowLast = 0;
+
+function paintFlow(rgb) {
+  const palette = [
+    rgb,
+    mixRgb(rgb, [90, 215, 232], 0.65),
+    mixRgb(rgb, [123, 157, 255], 0.75),
+    mixRgb(rgb, [255, 179, 71], 0.8),
+    rgb,
+  ];
+  flowStops.forEach((stop, i) => {
+    stop.setAttribute('stop-color', `rgb(${palette[i].join(', ')})`);
+  });
+}
+
+function tickFlow(now) {
+  if (!flowLast) flowLast = now;
+  const dt = Math.min(0.05, (now - flowLast) / 1000);
+  flowLast = now;
+  if (flowActive) {
+    flowAngle = (flowAngle + flowSpeed * dt) % 360;
+    flowGrad.setAttribute('gradientTransform', `rotate(${flowAngle.toFixed(1)} 60 60)`);
+  }
+  requestAnimationFrame(tickFlow);
+}
+
+requestAnimationFrame(tickFlow);
+
+let lastTotalShown = null;
+
 function render() {
   const { total, current } = computeTotal();
   const pct = Math.min(100, (total / MAX_TOTAL) * 100);
@@ -398,18 +440,33 @@ function render() {
   const active = PORTS.filter((p) => p.on).length;
 
   const rgb = loadRgb(pct);
-  const color = `rgb(${rgb.join(', ')})`;
+  const flowing = total > 0.05;
+  const color = flowing ? `rgb(${rgb.join(', ')})` : 'rgb(139, 161, 173)';
   const glow = `rgba(${rgb.join(', ')}, 0.45)`;
+
+  paintFlow(rgb);
+  flowActive = flowing;
+  flowSpeed = 45 + pct * 1.25;
 
   els.loadPercent.textContent = Math.round(pct) + '%';
   els.loadPercent.style.color = color;
-  els.totalWatts.textContent = total.toFixed(1);
+
+  const shown = total.toFixed(1);
+  if (lastTotalShown !== null && shown !== lastTotalShown) {
+    els.totalWatts.classList.remove('bump');
+    void els.totalWatts.offsetWidth;
+    els.totalWatts.classList.add('bump');
+  }
+  lastTotalShown = shown;
+
+  els.totalWatts.textContent = shown;
   els.totalWatts.style.color = color;
-  els.totalWatts.style.textShadow = `0 0 20px ${glow}`;
+  els.totalWatts.style.textShadow = flowing ? `0 0 20px ${glow}` : 'none';
   els.powerBarFill.style.width = pct.toFixed(1) + '%';
   els.ringFill.style.strokeDashoffset = (RING_CIRCUMFERENCE * (1 - pct / 100)).toFixed(2);
-  els.ringFill.style.stroke = color;
-  els.ringSpin.style.stroke = color;
+  els.ringFill.style.stroke = flowing ? 'url(#ringFlow)' : '#22343d';
+  els.ringSpin.style.stroke = 'url(#ringFlow)';
+  els.ringSpin.style.opacity = flowing ? '1' : '0';
   els.ringSpin.style.animationDuration = Math.max(1.4, 4 - pct * 0.025).toFixed(2) + 's';
   els.effBadge.textContent = eff + '% hiệu suất';
 
@@ -418,7 +475,7 @@ function render() {
   // Performance view
   els.perfTotal.textContent = total.toFixed(1);
   els.perfTotal.style.color = color;
-  els.perfTotal.style.textShadow = `0 0 20px ${glow}`;
+  els.perfTotal.style.textShadow = flowing ? `0 0 20px ${glow}` : 'none';
   els.perfEff.textContent = eff + '% hiệu suất';
   els.perfTemp.textContent = temp + '°C';
   els.perfCurrent.textContent = current.toFixed(1) + 'A';
@@ -435,7 +492,7 @@ function render() {
 
   els.nightTotal.textContent = total.toFixed(1);
   els.nightTotal.style.color = color;
-  els.nightTotal.style.textShadow = `0 0 20px ${glow}`;
+  els.nightTotal.style.textShadow = flowing ? `0 0 20px ${glow}` : 'none';
   els.nightBadge.textContent = `Giảm ${Math.max(0, Math.round(100 - pct))}% tải`;
   els.nightTemp.textContent = temp + '°C';
   els.nightCurrent.textContent = current.toFixed(1) + 'A';
