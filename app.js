@@ -38,34 +38,95 @@ const CHARGER = {
   },
 };
 
-const DEVICES = {
-  C1: [
-    { name: 'MacBook Pro', proto: 'PD 3.1', protoKey: 'pd31', v: 20, a: 3.30 },
-    { name: 'iPad Pro', proto: 'PD 3.1', protoKey: 'pd31', v: 15, a: 2.33 },
-    { name: 'iPhone 16 Pro', proto: 'PD 3.0', protoKey: 'pd30', v: 9, a: 3.00 },
-  ],
-  C2: [
-    { name: 'Xiaomi 15', proto: 'Mi Turbo', protoKey: 'mi', v: 9, a: 2.60 },
-    { name: 'Samsung S25', proto: 'PD 3.0', protoKey: 'pd30', v: 9, a: 2.78 },
-    { name: 'Nintendo Switch', proto: 'PD 3.0', protoKey: 'pd30', v: 15, a: 1.60 },
-  ],
-  C3: [
-    { name: 'AirPods / Watch', proto: 'PD 3.0', protoKey: 'pd30', v: 5, a: 1.73 },
-    { name: 'iPhone 16', proto: 'PD 3.0', protoKey: 'pd30', v: 9, a: 2.00 },
-    { name: 'Quạt mini', proto: 'PD 3.0', protoKey: 'pd30', v: 5, a: 1.20 },
-  ],
-  A1: [
-    { name: 'Pin dự phòng', proto: 'QC 3.0', protoKey: 'qc', v: 5, a: 1.48 },
-    { name: 'Loa Bluetooth', proto: 'QC 3.0', protoKey: 'qc', v: 9, a: 1.50 },
-    { name: 'Tai nghe có dây', proto: 'QC 3.0', protoKey: 'qc', v: 5, a: 0.86 },
-  ],
-};
+// One shared device catalog: every device can be plugged into any port and
+// each lists the profiles it supports, best first. Which protocol ends up on
+// screen depends on what the port and the device can agree on.
+const DEVICE_CATALOG = [
+  {
+    name: 'MacBook Pro',
+    profiles: [
+      { proto: 'PD 3.1', protoKey: 'pd31', v: 20, a: 3.30 },
+      { proto: 'PD 3.0', protoKey: 'pd30', v: 15, a: 3.00 },
+      { proto: 'PD 3.0', protoKey: 'pd30', v: 9, a: 3.00 },
+      { proto: 'PD 3.0', protoKey: 'pd30', v: 5, a: 3.00 },
+    ],
+  },
+  {
+    name: 'iPad Pro',
+    profiles: [
+      { proto: 'PD 3.1', protoKey: 'pd31', v: 15, a: 2.33 },
+      { proto: 'PD 3.0', protoKey: 'pd30', v: 9, a: 3.00 },
+      { proto: 'PD 3.0', protoKey: 'pd30', v: 5, a: 3.00 },
+    ],
+  },
+  {
+    name: 'Xiaomi 15',
+    profiles: [
+      { proto: 'Mi Turbo', protoKey: 'mi', v: 9, a: 2.60 },
+      { proto: 'PD 3.0', protoKey: 'pd30', v: 9, a: 3.00 },
+      { proto: 'QC 3.0', protoKey: 'qc', v: 9, a: 2.00 },
+      { proto: 'PD 3.0', protoKey: 'pd30', v: 5, a: 3.00 },
+    ],
+  },
+  {
+    name: 'Samsung S25',
+    profiles: [
+      { proto: 'PD 3.0', protoKey: 'pd30', v: 9, a: 2.78 },
+      { proto: 'QC 3.0', protoKey: 'qc', v: 9, a: 2.00 },
+      { proto: 'PD 3.0', protoKey: 'pd30', v: 5, a: 3.00 },
+    ],
+  },
+  {
+    name: 'iPhone 16 Pro',
+    profiles: [
+      { proto: 'PD 3.0', protoKey: 'pd30', v: 9, a: 3.00 },
+      { proto: 'PD 3.0', protoKey: 'pd30', v: 5, a: 3.00 },
+    ],
+  },
+  {
+    name: 'iPhone 16',
+    profiles: [
+      { proto: 'PD 3.0', protoKey: 'pd30', v: 9, a: 2.00 },
+      { proto: 'PD 3.0', protoKey: 'pd30', v: 5, a: 2.40 },
+    ],
+  },
+  {
+    name: 'Nintendo Switch',
+    profiles: [
+      { proto: 'PD 3.0', protoKey: 'pd30', v: 15, a: 1.60 },
+      { proto: 'PD 3.0', protoKey: 'pd30', v: 5, a: 3.00 },
+    ],
+  },
+  {
+    name: 'AirPods / Watch',
+    profiles: [{ proto: 'PD 3.0', protoKey: 'pd30', v: 5, a: 1.73 }],
+  },
+  {
+    name: 'Quạt mini',
+    profiles: [{ proto: 'PD 3.0', protoKey: 'pd30', v: 5, a: 1.20 }],
+  },
+  {
+    name: 'Pin dự phòng',
+    profiles: [{ proto: 'QC 3.0', protoKey: 'qc', v: 5, a: 1.48 }],
+  },
+  {
+    name: 'Loa Bluetooth',
+    profiles: [
+      { proto: 'QC 3.0', protoKey: 'qc', v: 9, a: 1.50 },
+      { proto: 'QC 3.0', protoKey: 'qc', v: 5, a: 2.00 },
+    ],
+  },
+  {
+    name: 'Tai nghe có dây',
+    profiles: [{ proto: 'QC 3.0', protoKey: 'qc', v: 5, a: 0.86 }],
+  },
+];
 
 const PORTS = [
   { id: 'C1', kind: 'C', tint: '#ff9a4d', on: true, deviceIdx: 0, detecting: false },
-  { id: 'C2', kind: 'C', tint: '#5ad7e8', on: true, deviceIdx: 0, detecting: false },
-  { id: 'C3', kind: 'C', tint: '#4bd0a0', on: true, deviceIdx: 0, detecting: false },
-  { id: 'A1', kind: 'A', tint: '#5ad7e8', on: true, deviceIdx: 0, detecting: false },
+  { id: 'C2', kind: 'C', tint: '#5ad7e8', on: true, deviceIdx: 2, detecting: false },
+  { id: 'C3', kind: 'C', tint: '#4bd0a0', on: true, deviceIdx: 7, detecting: false },
+  { id: 'A1', kind: 'A', tint: '#5ad7e8', on: true, deviceIdx: 9, detecting: false },
 ];
 
 const MAX_TOTAL = 120;
@@ -207,40 +268,54 @@ function buildAllocRows(container, map) {
 }
 
 // Simulates the handshake between the charger port and the plugged device:
-// the device asks for its best profile, the port grants it only if it can
-// speak that protocol at that voltage, otherwise it falls back to 5V.
+// the device offers its profiles best first, the port grants the first one it
+// can speak, otherwise everything falls back to 5V.
 function negotiate(p) {
   const charger = CHARGER[p.id];
-  const dev = DEVICES[p.id][p.deviceIdx];
+  const dev = DEVICE_CATALOG[p.deviceIdx];
   const low = charger.profiles[charger.profiles.length - 1];
+  const devLow = dev.profiles[dev.profiles.length - 1];
 
   if (p.detecting) {
-    return { proto: 'Đang dò…', protoKey: 'scan', deviceName: 'Đang nhận diện…', v: 0, a: 0, w: 0 };
+    return { proto: 'Đang dò…', protoKey: 'scan', deviceName: 'Đang nhận diện…', v: 0, a: 0, w: 0, matched: false };
   }
 
   if (!p.on) {
-    return { proto: dev.proto, protoKey: dev.protoKey, deviceName: dev.name, v: 0, a: 0, w: 0 };
+    const top = dev.profiles[0];
+    return { proto: top.proto, protoKey: top.protoKey, deviceName: dev.name, v: 0, a: 0, w: 0, matched: false };
   }
 
   if (state.mode === 'night' && state.ai) {
-    const a = Math.min(low.a, charger.nightA, dev.a);
-    return { proto: low.proto, protoKey: low.protoKey, deviceName: dev.name, v: low.v, a, w: low.v * a };
+    const d5 = dev.profiles.find((x) => x.v === low.v) || devLow;
+    const a = Math.min(low.a, charger.nightA, d5.a);
+    return { proto: low.proto, protoKey: low.protoKey, deviceName: dev.name, v: low.v, a, w: low.v * a, matched: true };
   }
 
-  const match = charger.profiles.find((x) => x.proto === dev.proto && x.v === dev.v);
-  const profile = match || low;
+  let pick = null;
+  for (const dp of dev.profiles) {
+    const cp = charger.profiles.find((x) => x.proto === dp.proto && x.v === dp.v);
+    if (cp) {
+      pick = { proto: cp.proto, protoKey: cp.protoKey, v: cp.v, a: Math.min(cp.a, dp.a), maxA: cp.a, matched: true };
+      break;
+    }
+  }
 
-  let a = Math.min(profile.a, dev.a);
-  if (state.mode === 'perf' && state.boost) a = Math.min(profile.a, a * 1.06);
+  if (!pick) {
+    const d5 = dev.profiles.find((x) => x.v === low.v) || devLow;
+    pick = { proto: low.proto, protoKey: low.protoKey, v: low.v, a: Math.min(low.a, d5.a), maxA: low.a, matched: false };
+  }
+
+  let a = pick.a;
+  if (state.mode === 'perf' && state.boost) a = Math.min(pick.maxA, a * 1.06);
   if (state.mode === 'night') a = a * MODES.night.scale;
 
-  let w = profile.v * a;
+  let w = pick.v * a;
   if (w > charger.max) {
     w = charger.max;
-    a = w / profile.v;
+    a = w / pick.v;
   }
 
-  return { proto: profile.proto, protoKey: profile.protoKey, deviceName: dev.name, v: profile.v, a, w };
+  return { proto: pick.proto, protoKey: pick.protoKey, deviceName: dev.name, v: pick.v, a, w, matched: pick.matched };
 }
 
 function computeTotal() {
@@ -252,7 +327,8 @@ function computeTotal() {
     p.proto = n.proto;
     p.protoKey = n.protoKey;
     p.deviceName = n.deviceName;
-    p.vNow = n.v || DEVICES[p.id][p.deviceIdx].v;
+    p.matched = n.matched;
+    p.vNow = n.v || DEVICE_CATALOG[p.deviceIdx].profiles[0].v;
     p.a = n.a;
     p.w = p.on && !p.detecting ? n.w : 0;
     total += p.w;
@@ -417,8 +493,12 @@ function openSheet(id) {
   state.openId = id;
 
   const charger = CHARGER[p.id];
-  const devices = DEVICES[p.id];
   const live = p.on && !p.detecting;
+  const wanted = DEVICE_CATALOG[p.deviceIdx].profiles[0];
+  const fallback =
+    live && !p.matched
+      ? `<div class="sheet-hint">Cổng ${p.id} không hỗ trợ ${wanted.proto} ${wanted.v}V — đã tự chuyển sang ${p.proto} ${p.vNow}V</div>`
+      : '';
 
   sheetEl.innerHTML = `
     <div class="sheet-head">
@@ -434,12 +514,13 @@ function openSheet(id) {
       <div><dt>Điện áp / dòng</dt><dd>${live ? `${p.vNow}V / ${p.a.toFixed(2)}A` : p.detecting ? 'Đang đàm phán…' : 'Chưa cấp nguồn'}</dd></div>
       <div><dt>Công suất tối đa cổng</dt><dd>${charger.max}W</dd></div>
     </dl>
+    ${fallback}
     <div class="sheet-devices">
-      <div class="eyebrow">THIẾT BỊ CẮM</div>
+      <div class="eyebrow">THIẾT BỊ CẮM THỬ (MỌI CỔNG ĐỀU THỬ ĐƯỢC)</div>
       <div class="device-list">
-        ${devices
-          .map((d, i) => `<button class="device-option${i === p.deviceIdx ? ' active' : ''}" type="button" data-idx="${i}">${d.name}</button>`)
-          .join('')}
+        ${DEVICE_CATALOG.map(
+          (d, i) => `<button class="device-option${i === p.deviceIdx ? ' active' : ''}" type="button" data-idx="${i}">${d.name}</button>`
+        ).join('')}
       </div>
     </div>
     <button class="sheet-toggle" type="button">${p.on ? 'Tắt cổng này' : 'Bật cổng này'}</button>
