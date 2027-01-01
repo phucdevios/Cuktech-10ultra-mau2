@@ -126,7 +126,7 @@ const PORTS = [
   { id: 'C1', kind: 'C', tint: '#ff9a4d', on: true, deviceIdx: 0, detecting: false },
   { id: 'C2', kind: 'C', tint: '#5ad7e8', on: true, deviceIdx: 2, detecting: false },
   { id: 'C3', kind: 'C', tint: '#4bd0a0', on: true, deviceIdx: 7, detecting: false },
-  { id: 'A1', kind: 'A', tint: '#5ad7e8', on: true, deviceIdx: 9, detecting: false },
+  { id: 'A1', kind: 'A', tint: '#b98cff', on: true, deviceIdx: 9, detecting: false },
 ];
 
 const MAX_TOTAL = 120;
