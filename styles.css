@@ -1120,3 +1120,32 @@ h1 {
   background: #0f2a33;
   color: #8fe6f2;
 }
+
+
+/* ---------- Live load colour & spinning ring ---------- */
+
+.total-watts span {
+  transition: color 0.35s ease, text-shadow 0.35s ease;
+}
+
+.ring-fill {
+  transition: stroke-dashoffset 0.45s ease, stroke 0.35s ease;
+}
+
+.ring-spin {
+  fill: none;
+  stroke: #5ad7e8;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-dasharray: 34 292.73;
+  transform-box: view-box;
+  transform-origin: 60px 60px;
+  animation: ring-spin 3s linear infinite;
+  transition: stroke 0.35s ease;
+}
+
+@keyframes ring-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

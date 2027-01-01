@@ -168,6 +168,7 @@ const els = {
   totalWatts: document.getElementById('totalWatts'),
   powerBarFill: document.getElementById('powerBarFill'),
   ringFill: document.getElementById('ringFill'),
+  ringSpin: document.getElementById('ringSpin'),
   effBadge: document.getElementById('effBadge'),
   tempValue: document.getElementById('tempValue'),
   perfTotal: document.getElementById('perfTotal'),
@@ -366,6 +367,29 @@ function drawChart(pct) {
   els.chartDot.setAttribute('cy', last[1].toFixed(1));
 }
 
+// Colour of the load: mint at idle, cyan around 35%, amber around 70% and red
+// when the charger is close to its 120W limit.
+function loadRgb(pct) {
+  const stops = [
+    [0, [75, 208, 160]],
+    [35, [90, 215, 232]],
+    [70, [255, 179, 71]],
+    [100, [255, 90, 77]],
+  ];
+  const p = Math.max(0, Math.min(100, pct));
+  let a = stops[0];
+  let b = stops[stops.length - 1];
+  for (let i = 0; i < stops.length - 1; i++) {
+    if (p >= stops[i][0] && p <= stops[i + 1][0]) {
+      a = stops[i];
+      b = stops[i + 1];
+      break;
+    }
+  }
+  const t = b[0] === a[0] ? 0 : (p - a[0]) / (b[0] - a[0]);
+  return a[1].map((v, i) => Math.round(v + (b[1][i] - v) * t));
+}
+
 function render() {
   const { total, current } = computeTotal();
   const pct = Math.min(100, (total / MAX_TOTAL) * 100);
@@ -373,16 +397,28 @@ function render() {
   const temp = Math.round(24 + pct * 0.205);
   const active = PORTS.filter((p) => p.on).length;
 
+  const rgb = loadRgb(pct);
+  const color = `rgb(${rgb.join(', ')})`;
+  const glow = `rgba(${rgb.join(', ')}, 0.45)`;
+
   els.loadPercent.textContent = Math.round(pct) + '%';
+  els.loadPercent.style.color = color;
   els.totalWatts.textContent = total.toFixed(1);
+  els.totalWatts.style.color = color;
+  els.totalWatts.style.textShadow = `0 0 20px ${glow}`;
   els.powerBarFill.style.width = pct.toFixed(1) + '%';
   els.ringFill.style.strokeDashoffset = (RING_CIRCUMFERENCE * (1 - pct / 100)).toFixed(2);
+  els.ringFill.style.stroke = color;
+  els.ringSpin.style.stroke = color;
+  els.ringSpin.style.animationDuration = Math.max(1.4, 4 - pct * 0.025).toFixed(2) + 's';
   els.effBadge.textContent = eff + '% hiệu suất';
 
   els.tempValue.textContent = temp + '°C';
 
   // Performance view
   els.perfTotal.textContent = total.toFixed(1);
+  els.perfTotal.style.color = color;
+  els.perfTotal.style.textShadow = `0 0 20px ${glow}`;
   els.perfEff.textContent = eff + '% hiệu suất';
   els.perfTemp.textContent = temp + '°C';
   els.perfCurrent.textContent = current.toFixed(1) + 'A';
@@ -398,6 +434,8 @@ function render() {
   const remainM = remain % 60;
 
   els.nightTotal.textContent = total.toFixed(1);
+  els.nightTotal.style.color = color;
+  els.nightTotal.style.textShadow = `0 0 20px ${glow}`;
   els.nightBadge.textContent = `Giảm ${Math.max(0, Math.round(100 - pct))}% tải`;
   els.nightTemp.textContent = temp + '°C';
   els.nightCurrent.textContent = current.toFixed(1) + 'A';
