@@ -731,3 +731,183 @@ h1 {
   font-weight: 700;
   cursor: pointer;
 }
+
+
+/* ---------- Views ---------- */
+
+.view {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+/* ---------- Performance screen ---------- */
+
+.perf-hero {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(8px, 1.5dvh, 12px);
+}
+
+.perf-hero-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.boost {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: clamp(6px, 1.2dvh, 10px) 12px;
+  border: 1px solid #1b2b34;
+  border-radius: 14px;
+  background: #0a1218;
+  cursor: pointer;
+}
+
+.boost-title {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #8fe6f2;
+}
+
+.boost-sub {
+  font-size: 9px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+.chip-row {
+  display: flex;
+  gap: 8px;
+}
+
+.chip {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: clamp(6px, 1.2dvh, 9px) 4px;
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  background: #0a1218;
+  font-size: 10.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.chip svg {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 auto;
+  color: var(--cyan);
+}
+
+.chip b {
+  font-weight: 700;
+  color: #dfeaf0;
+}
+
+.chart-panel {
+  flex: 1 1 0;
+  min-height: 92px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chart-head,
+.alloc-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.chart-note {
+  font-size: 10px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+.chart {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 48px;
+  display: block;
+}
+
+.alloc-panel {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(8px, 1.4dvh, 12px);
+  overflow: hidden;
+}
+
+.alloc-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: clamp(5px, 1.1dvh, 11px);
+}
+
+.alloc-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transition: opacity 0.25s ease;
+}
+
+.alloc-row.off {
+  opacity: 0.4;
+}
+
+.alloc-id {
+  width: 22px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #c7d8e0;
+}
+
+.alloc-bar {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: #122028;
+  overflow: hidden;
+}
+
+.alloc-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.4s ease;
+}
+
+.alloc-w {
+  width: 54px;
+  text-align: right;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.alloc-w em {
+  margin-left: 1px;
+  font-style: normal;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #7fe3ef;
+}

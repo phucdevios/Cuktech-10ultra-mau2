@@ -29,7 +29,7 @@
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
             <path d="M14 14.5V5a2 2 0 1 0-4 0v9.5a4 4 0 1 0 4 0z"/>
           </svg>
-          42°C
+          <span id="tempValue">42°C</span>
         </span>
       </div>
       <div class="header-sub">
@@ -40,55 +40,128 @@
       </div>
     </header>
 
-    <section class="panel total-panel">
-      <div class="total-row">
-        <div class="ring">
-          <svg viewBox="0 0 120 120" aria-hidden="true">
-            <defs>
-              <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#ffb347"/>
-                <stop offset="50%" stop-color="#5ad7e8"/>
-                <stop offset="100%" stop-color="#7b9dff"/>
-              </linearGradient>
-            </defs>
-            <circle class="ring-track" cx="60" cy="60" r="52"/>
-            <circle class="ring-fill" id="ringFill" cx="60" cy="60" r="52"/>
-          </svg>
-          <div class="ring-text">
-            <strong id="loadPercent">88%</strong>
-            <span>Tải thực</span>
+    <div class="view view-overview" id="viewOverview">
+      <section class="panel total-panel">
+        <div class="total-row">
+          <div class="ring">
+            <svg viewBox="0 0 120 120" aria-hidden="true">
+              <defs>
+                <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#ffb347"/>
+                  <stop offset="50%" stop-color="#5ad7e8"/>
+                  <stop offset="100%" stop-color="#7b9dff"/>
+                </linearGradient>
+              </defs>
+              <circle class="ring-track" cx="60" cy="60" r="52"/>
+              <circle class="ring-fill" id="ringFill" cx="60" cy="60" r="52"/>
+            </svg>
+            <div class="ring-text">
+              <strong id="loadPercent">88%</strong>
+              <span>Tải thực</span>
+            </div>
+          </div>
+          <div class="total-info">
+            <div class="eyebrow">TỔNG CÔNG SUẤT</div>
+            <div class="total-watts"><span id="totalWatts">105.5</span><em>W</em></div>
+            <div class="total-meta">
+              <span>/ 120W Max</span>
+              <span class="badge-eff" id="effBadge">93% hiệu suất</span>
+            </div>
           </div>
         </div>
-        <div class="total-info">
-          <div class="eyebrow">TỔNG CÔNG SUẤT</div>
-          <div class="total-watts"><span id="totalWatts">105.5</span><em>W</em></div>
-          <div class="total-meta">
-            <span>/ 120W Max</span>
-            <span class="badge-eff" id="effBadge">93% hiệu suất</span>
+
+        <div class="power-bar"><div class="power-bar-fill" id="powerBarFill"></div></div>
+
+        <div class="tft">
+          <div class="tft-left">
+            <span class="tft-mark"></span>
+            <div>
+              <div class="eyebrow">MÀN HÌNH TFT CỦ SẠC</div>
+              <div class="tft-title">PD 3.1 • Sạc siêu nhanh</div>
+            </div>
           </div>
+          <div class="tft-bars" id="tftBars"></div>
         </div>
+      </section>
+
+      <div class="section-head">
+        <h2>4 CỔNG SẠC (2×2)</h2>
+        <span>Chạm ô để xem chi tiết</span>
       </div>
 
-      <div class="power-bar"><div class="power-bar-fill" id="powerBarFill"></div></div>
-
-      <div class="tft">
-        <div class="tft-left">
-          <span class="tft-mark"></span>
-          <div>
-            <div class="eyebrow">MÀN HÌNH TFT CỦ SẠC</div>
-            <div class="tft-title">PD 3.1 • Sạc siêu nhanh</div>
-          </div>
-        </div>
-        <div class="tft-bars" id="tftBars"></div>
-      </div>
-    </section>
-
-    <div class="section-head">
-      <h2>4 CỔNG SẠC (2×2)</h2>
-      <span>Chạm ô để xem chi tiết</span>
+      <section class="ports" id="ports"></section>
     </div>
 
-    <section class="ports" id="ports"></section>
+    <div class="view view-perf" id="viewPerf" hidden>
+      <section class="panel perf-hero">
+        <div class="perf-hero-row">
+          <div>
+            <div class="eyebrow">CÔNG SUẤT HIỆU NĂNG</div>
+            <div class="total-watts"><span id="perfTotal">111.7</span><em>W</em></div>
+            <div class="total-meta">
+              <span>/ 120W Max</span>
+              <span class="badge-eff" id="perfEff">96% hiệu suất</span>
+            </div>
+          </div>
+          <label class="boost">
+            <span class="boost-title">BOOST</span>
+            <button class="switch" id="boostSwitch" type="button" role="switch" aria-checked="true" aria-label="Bật tăng công suất"></button>
+            <span class="boost-sub" id="boostState">Đang bật</span>
+          </label>
+        </div>
+        <div class="chip-row">
+          <span class="chip">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <path d="M14 14.5V5a2 2 0 1 0-4 0v9.5a4 4 0 1 0 4 0z"/>
+            </svg>
+            <b id="perfTemp">42°C</b>
+          </span>
+          <span class="chip">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+              <path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/>
+            </svg>
+            <b>220V AC</b>
+          </span>
+          <span class="chip">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <path d="M4 17a9 9 0 1 1 16 0"/>
+              <path d="M12 14l4-4"/>
+            </svg>
+            <b id="perfCurrent">9.6A</b>
+          </span>
+        </div>
+      </section>
+
+      <section class="panel chart-panel">
+        <div class="chart-head">
+          <span class="eyebrow">ĐƯỜNG CONG CÔNG SUẤT</span>
+          <span class="chart-note">60 giây</span>
+        </div>
+        <svg class="chart" viewBox="0 0 300 90" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="chartFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#5ad7e8" stop-opacity="0.32"/>
+              <stop offset="100%" stop-color="#5ad7e8" stop-opacity="0"/>
+            </linearGradient>
+            <linearGradient id="chartStroke" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#4cc9dc"/>
+              <stop offset="100%" stop-color="#ffa13d"/>
+            </linearGradient>
+          </defs>
+          <path id="chartArea" fill="url(#chartFill)" d=""/>
+          <path id="chartLine" fill="none" stroke="url(#chartStroke)" stroke-width="2" stroke-linecap="round" vector-effect="non-scaling-stroke" d=""/>
+          <circle id="chartDot" r="3.5" fill="#ffb072" cx="0" cy="0"/>
+        </svg>
+      </section>
+
+      <section class="panel alloc-panel">
+        <div class="alloc-head">
+          <span class="eyebrow">PHÂN BỔ THEO CỔNG</span>
+          <span class="chart-note" id="allocNote">4 cổng hoạt động</span>
+        </div>
+        <div class="alloc-list" id="allocList"></div>
+      </section>
+    </div>
 
     <nav class="modes" id="modes" aria-label="Chế độ sạc">
       <button class="mode active" type="button" data-mode="auto">
