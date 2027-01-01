@@ -187,7 +187,7 @@ h1 {
 
 .panel {
   flex: 0 0 auto;
-  padding: clamp(11px, 2dvh, 18px);
+  padding: clamp(10px, 2dvh, 18px);
   border: 1px solid var(--panel-border);
   border-radius: 20px;
   background: linear-gradient(180deg, #0e181f, #0b1319);
@@ -203,8 +203,8 @@ h1 {
 .ring {
   position: relative;
   flex: 0 0 auto;
-  width: clamp(82px, 13.5dvh, 116px);
-  height: clamp(82px, 13.5dvh, 116px);
+  width: clamp(76px, 13.5dvh, 116px);
+  height: clamp(76px, 13.5dvh, 116px);
 }
 
 .ring svg {
@@ -418,8 +418,8 @@ h1 {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: clamp(2px, 0.7dvh, 6px);
-  padding: clamp(8px, 1.4dvh, 13px);
+  gap: clamp(1px, 0.5dvh, 5px);
+  padding: clamp(6px, 1.2dvh, 12px);
   border: 1px solid var(--panel-border);
   border-radius: 16px;
   background: linear-gradient(180deg, #0e181f, #0a1217);
@@ -449,8 +449,8 @@ h1 {
 }
 
 .port-icon svg {
-  width: clamp(18px, 3.2dvh, 22px);
-  height: clamp(18px, 3.2dvh, 22px);
+  width: clamp(16px, 2.9dvh, 22px);
+  height: clamp(16px, 2.9dvh, 22px);
 }
 
 .switch {
@@ -490,7 +490,7 @@ h1 {
   display: flex;
   align-items: baseline;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: clamp(10.5px, 1.9dvh, 12.5px);
 }
 
 .port-name strong {
@@ -498,7 +498,7 @@ h1 {
 }
 
 .port-name span {
-  font-size: 10.5px;
+  font-size: clamp(9px, 1.6dvh, 10.5px);
   color: var(--muted);
 }
 
@@ -506,7 +506,7 @@ h1 {
   display: flex;
   align-items: baseline;
   gap: 3px;
-  font-size: clamp(19px, 3.3dvh, 27px);
+  font-size: clamp(16px, 3dvh, 27px);
   font-weight: 800;
   line-height: 1;
   letter-spacing: -0.5px;
@@ -514,14 +514,14 @@ h1 {
 }
 
 .port-watts em {
-  font-size: clamp(10px, 1.6dvh, 12px);
+  font-size: clamp(9px, 1.5dvh, 12px);
   font-style: normal;
   font-weight: 700;
   color: #7fe3ef;
 }
 
 .port-vi {
-  font-size: clamp(10px, 1.5dvh, 11px);
+  font-size: clamp(9px, 1.5dvh, 11px);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -534,9 +534,9 @@ h1 {
 }
 
 .proto {
-  padding: 2px 5px;
+  padding: 2px 4px;
   border-radius: 5px;
-  font-size: 9px;
+  font-size: clamp(7.5px, 1.4dvh, 9.5px);
   font-weight: 700;
   letter-spacing: 0.2px;
   white-space: nowrap;
@@ -568,7 +568,7 @@ h1 {
   text-overflow: ellipsis;
   white-space: nowrap;
   text-align: right;
-  font-size: 10px;
+  font-size: clamp(9px, 1.55dvh, 10px);
   color: var(--muted);
 }
 
@@ -1053,4 +1053,13 @@ h1 {
   font-size: 10.5px;
   color: var(--dim);
   white-space: nowrap;
+}
+
+
+/* ---------- Short screens ---------- */
+
+@media (max-height: 560px) {
+  .port-vi {
+    display: none;
+  }
 }
