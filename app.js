@@ -553,6 +553,8 @@ function render() {
       a.val.textContent = p.w.toFixed(1);
     });
   });
+
+  saveState();
 }
 
 // Runs the detection handshake: the card shows "Đang dò…" while the port and
@@ -784,8 +786,80 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeSheet();
 });
 
+// Keeps ports, schedules and the running clock between visits, so a schedule
+// set before leaving the app still fires afterwards.
+const STORAGE_KEY = 'cuktech-10ultra-state-v1';
+
+function saveState() {
+  const data = {
+    savedAt: Date.now(),
+    nowMin: state.nowMin,
+    mode: state.mode,
+    boost: state.boost,
+    ai: state.ai,
+    wakeMin: state.wakeMin,
+    ports: PORTS.map((p) => ({
+      id: p.id,
+      on: p.on,
+      deviceIdx: p.deviceIdx,
+      timerOff: p.timerOff,
+      timerOn: p.timerOn,
+    })),
+  };
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  } catch (e) {
+    /* storage unavailable: the app still works for this session */
+  }
+}
+
+function restoreState() {
+  let data = null;
+  try {
+    data = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+  } catch (e) {
+    data = null;
+  }
+  if (!data || typeof data !== 'object') return;
+
+  if (typeof data.nowMin === 'number') state.nowMin = ((Math.floor(data.nowMin) % 1440) + 1440) % 1440;
+  if (data.mode && MODES[data.mode]) state.mode = data.mode;
+  state.boost = data.boost !== false;
+  state.ai = data.ai !== false;
+  if (typeof data.wakeMin === 'number') state.wakeMin = ((Math.floor(data.wakeMin) % 1440) + 1440) % 1440;
+
+  if (Array.isArray(data.ports)) {
+    data.ports.forEach((sp) => {
+      const p = PORTS.find((x) => x.id === sp.id);
+      if (!p) return;
+      p.on = Boolean(sp.on);
+      if (Number.isInteger(sp.deviceIdx) && sp.deviceIdx >= 0 && sp.deviceIdx < DEVICE_CATALOG.length) {
+        p.deviceIdx = sp.deviceIdx;
+      }
+      p.timerOff = Number.isInteger(sp.timerOff) ? sp.timerOff : null;
+      p.timerOn = Number.isInteger(sp.timerOn) ? sp.timerOn : null;
+    });
+  }
+
+  // The clock runs 60x while the page is open, so the same rate is applied to
+  // the time that passed while it was closed, then every crossed schedule fires
+  // in order.
+  const savedAt = typeof data.savedAt === 'number' ? data.savedAt : Date.now();
+  const missed = Math.max(0, Math.min(1440, Math.floor((Date.now() - savedAt) / 1000)));
+  for (let i = 0; i < missed; i++) {
+    state.nowMin = (state.nowMin + 1) % 1440;
+    applyTimers();
+  }
+}
+
+window.addEventListener('pagehide', saveState);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) saveState();
+});
+
 buildPorts();
 buildBars();
 buildAllocRows(allocListEl, allocRefs);
 buildAllocRows(nightAllocListEl, nightAllocRefs);
-render();
+restoreState();
+setMode(state.mode);
