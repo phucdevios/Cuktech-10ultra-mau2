@@ -1382,3 +1382,43 @@ h1 {
   font-weight: 700;
   cursor: pointer;
 }
+
+
+/* ---------- Xiaomi login panel ---------- */
+
+.xiaomi-start {
+  color: #8fe6f2;
+}
+
+.xiaomi-panel {
+  margin-top: 6px;
+  padding: 12px;
+  border: 1px solid #1b2b34;
+  border-radius: 12px;
+  background: #0a1218;
+  text-align: center;
+}
+
+.xiaomi-qr {
+  width: 132px;
+  height: 132px;
+  margin: 0 auto 8px;
+  border-radius: 10px;
+  background: #fff;
+  display: block;
+  object-fit: contain;
+}
+
+.xiaomi-status {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.xiaomi-open {
+  display: inline-block;
+  margin-top: 8px;
+  font-size: 11px;
+  color: #8fe6f2;
+  text-decoration: underline;
+}

@@ -890,6 +890,120 @@ function closeSheet() {
   backdropEl.hidden = true;
 }
 
+/* ---------- Xiaomi login (token fetched through the app server) ---------- */
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+let xiaomiSessionId = null;
+let xiaomiAbort = null;
+
+function xiaomiSetStatus(text) {
+  const el = document.getElementById('xiaomiStatus');
+  if (el) el.textContent = text;
+}
+
+function xiaomiCancel() {
+  xiaomiSessionId = null;
+  if (xiaomiAbort) {
+    try {
+      xiaomiAbort.abort();
+    } catch (e) {
+      /* ignore */
+    }
+    xiaomiAbort = null;
+  }
+}
+
+async function xiaomiStart() {
+  xiaomiCancel();
+  const panel = document.getElementById('xiaomiPanel');
+  if (panel) panel.hidden = false;
+  xiaomiSetStatus('Đang lấy mã QR đăng nhập Xiaomi…');
+
+  let data = null;
+  try {
+    const response = await fetch('/api/xiaomi/qr', { method: 'POST' });
+    data = await response.json();
+    if (!response.ok || !data || !data.session) throw new Error('bad_response');
+  } catch (e) {
+    xiaomiSetStatus('Không gọi được máy chủ đăng nhập Xiaomi (mở app qua Run/Publish để dùng).');
+    return;
+  }
+
+  xiaomiSessionId = data.session;
+  const img = document.getElementById('xiaomiQr');
+  if (img) img.src = data.qr;
+  const link = document.getElementById('xiaomiOpenPage');
+  if (link) link.href = data.loginUrl;
+  xiaomiSetStatus('Quét mã QR bằng app Mi Home trên điện thoại khác (cùng tài khoản Xiaomi), hoặc bấm "Mở trang đăng nhập Xiaomi".');
+  xiaomiPollLoop(data.session);
+}
+
+async function xiaomiPollLoop(id) {
+  while (xiaomiSessionId === id) {
+    xiaomiAbort = new AbortController();
+    let result = null;
+    try {
+      const response = await fetch('/api/xiaomi/poll?id=' + encodeURIComponent(id), {
+        signal: xiaomiAbort.signal,
+        cache: 'no-store',
+      });
+      result = await response.json();
+    } catch (e) {
+      if (xiaomiSessionId !== id) return;
+      xiaomiSetStatus('Mất mạng khi chờ xác nhận, đang thử lại…');
+      await sleep(1500);
+      continue;
+    }
+    if (xiaomiSessionId !== id) return;
+    if (result && result.state === 'done') {
+      xiaomiFinish(id);
+      return;
+    }
+    if (result && result.state === 'expired') {
+      xiaomiSetStatus('Mã QR hết hạn, đang lấy mã mới…');
+      xiaomiStart();
+      return;
+    }
+    if (result && result.state === 'error') {
+      xiaomiSetStatus(result.message || 'Lỗi đăng nhập Xiaomi');
+      return;
+    }
+    await sleep(800);
+  }
+}
+
+async function xiaomiFinish(id) {
+  xiaomiSetStatus('Đã đăng nhập Xiaomi, đang tìm mã token của củ sạc…');
+  let data = null;
+  try {
+    const response = await fetch('/api/xiaomi/devices?id=' + encodeURIComponent(id), { cache: 'no-store' });
+    data = await response.json();
+  } catch (e) {
+    data = null;
+  }
+  if (xiaomiSessionId !== id) return;
+
+  if (!data || data.error || !data.token) {
+    const message = data && data.error === 'no_token'
+      ? 'Đăng nhập được nhưng không thấy củ sạc CUKTECH có mã token trong tài khoản — kiểm tra củ sạc đã thêm vào Mi Home chưa.'
+      : 'Không lấy được mã token: ' + ((data && data.error) || 'lỗi không rõ');
+    xiaomiSetStatus(message);
+    return;
+  }
+
+  xiaomiSessionId = null;
+  if (window.CuktechBLE) window.CuktechBLE.setToken(data.token);
+  const input = document.getElementById('bleTokenInput');
+  if (input) input.value = data.token;
+  const panel = document.getElementById('xiaomiPanel');
+  if (panel) panel.hidden = true;
+  const label = data.name || 'củ sạc';
+  updateBleSheet();
+  const statusEl = document.getElementById('sheetBleStatus');
+  if (statusEl) statusEl.textContent = `Đã lấy mã token của ${label} — bấm QUÉT THIẾT BỊ CUKTECH để ghép nối`;
+}
+
 function openBleSheet() {
   const ble = window.CuktechBLE;
   state.openId = null;
@@ -911,6 +1025,13 @@ function openBleSheet() {
       <span class="eyebrow">MÃ TOKEN MIOT (KHÔNG BẮT BUỘC • 24 KÝ TỰ HEX)</span>
       <input class="ble-input" id="bleTokenInput" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Bỏ trống nếu chưa có token">
     </label>
+    <button class="ble-link xiaomi-start" id="xiaomiLoginBtn" type="button">Đăng nhập Xiaomi để tự lấy mã token</button>
+    <div class="xiaomi-panel" id="xiaomiPanel" hidden>
+      <img class="xiaomi-qr" id="xiaomiQr" alt="Mã QR đăng nhập Xiaomi">
+      <div class="xiaomi-status" id="xiaomiStatus">Đang lấy mã QR đăng nhập Xiaomi…</div>
+      <a class="xiaomi-open" id="xiaomiOpenPage" target="_blank" rel="noopener">Mở trang đăng nhập Xiaomi</a>
+      <button class="ble-link" id="xiaomiCancel" type="button">Huỷ đăng nhập</button>
+    </div>
     <button class="sheet-action" id="bleScanBtn" type="button">QUÉT THIẾT BỊ CUKTECH</button>
     <button class="ble-link" id="bleScanAnyBtn" type="button">Không thấy củ sạc? Chọn thiết bị khác</button>
     <button class="sheet-action secondary" id="bleDisconnectBtn" type="button" hidden>NGẮT KẾT NỐI</button>
@@ -945,6 +1066,12 @@ function openBleSheet() {
 
   document.getElementById('bleScanBtn').addEventListener('click', () => {
     if (ble) ble.connect(false);
+  });
+  document.getElementById('xiaomiLoginBtn').addEventListener('click', xiaomiStart);
+  document.getElementById('xiaomiCancel').addEventListener('click', () => {
+    xiaomiCancel();
+    const panel = document.getElementById('xiaomiPanel');
+    if (panel) panel.hidden = true;
   });
   document.getElementById('bleScanAnyBtn').addEventListener('click', () => {
     if (ble) ble.connect(true);

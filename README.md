@@ -10,6 +10,7 @@ Giao diện mô phỏng app điều khiển củ sạc CUKTECH 10 ULTRA (120W Ga
 - Ba chế độ sạc: Tự động, Hiệu năng, Qua đêm (thay đổi công suất mô phỏng).
 - Chạm vào ô cổng để mở bảng chi tiết.
 - Kết nối Bluetooth thật (Web Bluetooth) tới củ sạc qua dịch vụ MiOT FE95: xem `HUONG_DAN_KET_NOI_BLUETOOTH.md`. Khi chưa kết nối (hoặc trình duyệt không hỗ trợ) app chạy ở chế độ mô phỏng.
+- Đăng nhập tài khoản Xiaomi bằng mã QR để app tự lấy mã token của củ sạc (do `server.js` đứng ra gọi API Xiaomi).
 
 ## Chạy
 
