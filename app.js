@@ -1155,6 +1155,10 @@ async function xiaomiStart() {
   const panel = document.getElementById('xiaomiPanel');
   if (panel) panel.hidden = false;
   xiaomiSetStatus('Đang lấy mã QR đăng nhập Xiaomi…');
+  if (window.location.protocol === 'file:') {
+    xiaomiSetStatus('Bản app cài trên iPhone không có máy chủ nên không đăng nhập Xiaomi được — dán mã token MiOT vào ô phía trên, hoặc dùng bản web trên Chrome để đăng nhập tự động.');
+    return;
+  }
 
   let data = null;
   try {
