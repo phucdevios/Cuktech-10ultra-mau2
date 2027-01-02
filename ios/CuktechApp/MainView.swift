@@ -1221,7 +1221,7 @@ private struct OverviewView: View {
 
     private func portCard(_ port: ResolvedPort, live: Bool) -> some View {
         let state = model.ports[port.id - 1]
-        return VStack(alignment: .leading, spacing: 5) {
+        return VStack(alignment: .leading, spacing: 3) {
             HStack {
                 Image(systemName: port.kind == "C" ? "capsule" : "rectangle")
                     .font(.system(size: 16, weight: .semibold))
@@ -1233,6 +1233,7 @@ private struct OverviewView: View {
                 .disabled(!live)
                 .opacity(live ? 1 : 0.5)
             }
+            Spacer(minLength: 2)
             HStack(spacing: 5) {
                 Text(port.name)
                     .font(.system(size: 12, weight: .bold))
@@ -1248,6 +1249,7 @@ private struct OverviewView: View {
                         .lineLimit(1)
                 }
             }
+            Spacer(minLength: 2)
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(live ? (port.detecting ? "—" : String(format: "%.1f", port.w)) : "—")
                     .font(.system(size: 26, weight: .heavy, design: .rounded))
@@ -1258,6 +1260,7 @@ private struct OverviewView: View {
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(Color(red: 0.498, green: 0.890, blue: 0.937))
             }
+            Spacer(minLength: 2)
             Text(live ? (port.on ? (port.detecting ? "Đang đàm phán…" : String(format: "%.0fV / %.2fA", port.v, port.a)) : "Không tải") : "Chưa kết nối")
                 .font(.system(size: 10))
                 .foregroundStyle(WP.muted)
