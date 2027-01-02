@@ -1,17 +1,23 @@
 # CUKTECH 10 ULTRA — App UI (mẫu 2)
 
-Giao diện mô phỏng app điều khiển củ sạc CUKTECH 10 ULTRA (120W GaN), dựng bằng HTML/CSS/JS thuần, không phụ thuộc thư viện.
+App điều khiển củ sạc CUKTECH 10 ULTRA (120W GaN) dựng bằng HTML/CSS/JS thuần (không thư viện) kèm một máy chủ Node nhỏ để đăng nhập Xiaomi.
 
 ## Tính năng
 
-- Tổng công suất, vòng tải thực, thanh tiến trình và chỉ số hiệu suất tự tính từ các cổng đang bật.
-- 4 cổng sạc C1/C2/C3/A1: bật/tắt bằng công tắc, hiển thị W, V/A, giao thức và thiết bị.
-- Chỉ báo 4 cột trên dải TFT cập nhật theo tải từng cổng.
-- Ba chế độ sạc: Tự động, Hiệu năng, Qua đêm (thay đổi công suất mô phỏng).
-- Chạm vào ô cổng để mở bảng chi tiết.
-- Kết nối Bluetooth thật (Web Bluetooth) tới củ sạc qua dịch vụ MiOT FE95: xem `HUONG_DAN_KET_NOI_BLUETOOTH.md`. Khi chưa kết nối (hoặc trình duyệt không hỗ trợ) app chạy ở chế độ mô phỏng.
-- Đăng nhập tài khoản Xiaomi bằng mã QR để app tự lấy mã token của củ sạc (do `server.js` đứng ra gọi API Xiaomi).
+- Tổng công suất, vòng tải thực (màu chạy quanh vòng theo mức tải), thanh tiến trình, hiệu suất và nhiệt độ mô phỏng.
+- 4 cổng sạc C1/C2/C3/A1 mỗi cổng một màu viền: bật/tắt, hiển thị W, V/A, giao thức và thiết bị; tự nhận diện giao thức theo bảng hồ sơ củ sạc × thiết bị cắm thử.
+- Dải **Màn hình TFT củ sạc**: cột tải từng cổng; khi kết nối thật sẽ hiện giao thức + công suất thoả thuận của củ sạc.
+- Chế độ **Tự động / Hiệu năng / Qua đêm**:
+  - Hiệu năng có công tắc BOOST (khi kết nối thật sẽ đặt MAX PORT, tắt thì về AI AUTO).
+  - Qua đêm chia giai đoạn Sạc → Ổn định → Nhỏ giọt → Ngắt theo giờ thức dậy, tự tắt cổng khi tới giờ, có nút Bắt đầu lại; khi kết nối thật sẽ gửi hẹn tắt (PIID 9–12), chế độ sạc và sạc nhỏ giọt cổng A xuống củ sạc.
+- Hẹn giờ bật/tắt từng cổng (lưu qua bộ nhớ trình duyệt, áp dụng bù các mốc bị lỡ khi mở lại).
+- Kết nối **Bluetooth thật (Web Bluetooth)** tới củ sạc qua dịch vụ MiOT FE95, xem `HUONG_DAN_KET_NOI_BLUETOOTH.md`. Chưa kết nối (hoặc trình duyệt không hỗ trợ, ví dụ Safari trên iPhone) thì app chạy mô phỏng.
+- **Đăng nhập Xiaomi bằng mã QR** để tự lấy mã token của củ sạc: `server.js` đứng ra gọi API Xiaomi (trình duyệt không gọi chéo được), `app.js` chỉ gọi các đường `/api/xiaomi/*`.
+- Icon củ sạc: `favicon.png`, `apple-touch-icon.png`, `.freemilk/icon.png`.
 
 ## Chạy
 
-Mở `index.html` trong trình duyệt, hoặc bấm Run trong FreeMilk để xem bản preview.
+- Trong FreeMilk: bấm **Run** để dựng máy chủ và mở preview (lần đầu mất khoảng 30 giây), **Publish** để đưa lên link công khai.
+- Ngoài máy: `node server.js` rồi mở `http://localhost:8080`.
+
+Web Bluetooth chỉ chạy trên Chrome/Edge (Android và máy tính); trên iPhone phải dùng app iOS `Cukteck-10Ultra`.

@@ -790,7 +790,7 @@ function openSheet(id) {
       </div>
     </div>
     <div class="sheet-devices">
-      <div class="eyebrow">THIẾT BỊ CẮM THỬ (MỌI CỔNG ĐỀU THỬ ĐƯỢC)</div>
+      <div class="eyebrow">THIẾT BỊ CẮM THỬ (CHỈ DÙNG CHO MÔ PHỎNG)</div>
       <div class="device-list">
         ${DEVICE_CATALOG.map(
           (d, i) => `<button class="device-option${i === p.deviceIdx ? ' active' : ''}" type="button" data-idx="${i}">${d.name}</button>`
