@@ -832,6 +832,7 @@ function openBleSheet() {
     <button class="sheet-action secondary" id="bleDisconnectBtn" type="button" hidden>NGẮT KẾT NỐI</button>
     <dl class="sheet-rows">
       <div><dt>Thiết bị</dt><dd id="bleDeviceRow">—</dd></div>
+      <div><dt>Tên quảng bá</dt><dd id="bleAdvertRow">—</dd></div>
       <div><dt>Firmware</dt><dd id="bleFirmwareRow">—</dd></div>
       <div><dt>Xác thực MiOT</dt><dd id="bleAuthRow">Chưa xác thực</dd></div>
       <div><dt>Chế độ hiển thị</dt><dd id="bleModeRow">Mô phỏng</dd></div>
@@ -883,6 +884,7 @@ function updateBleSheet() {
   };
   setText('sheetBleStatus', st.status);
   setText('bleDeviceRow', st.deviceName || '—');
+  setText('bleAdvertRow', st.advertisedName || '—');
   setText('bleFirmwareRow', st.firmware || '—');
   setText('bleAuthRow', st.authenticated ? 'Đã xác thực' : 'Chưa xác thực');
   setText('bleModeRow', liveState() ? 'Trực tiếp từ củ sạc' : 'Mô phỏng');

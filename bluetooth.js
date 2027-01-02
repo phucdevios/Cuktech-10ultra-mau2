@@ -12,6 +12,8 @@
     cmdRecv: '0000001b-0000-1000-8000-00805f9b34fb',
   };
   const TOKEN_KEY = 'cuktech-miot-token';
+  const CHARGER_NAME = 'CUKTECH 10 Ultra';
+  const CHARGER_PRODUCT_ID = 0x660e;
   const encoder = new TextEncoder();
   const ZERO_IV = new Uint8Array(16);
 
@@ -22,6 +24,7 @@
     supported,
     status: 'Chưa kết nối',
     deviceName: null,
+    advertisedName: '',
     connected: false,
     authenticated: false,
     firmware: null,
@@ -54,6 +57,48 @@
   }
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  // The charger advertises random MiBeacon-style names, so it is recognised by
+  // the name hints or by product ID 0x660E in its FE95 beacon data — same rule
+  // as the iOS app — and always shown as "CUKTECH 10 Ultra".
+  function looksLikeChargerName(name) {
+    const lower = String(name || '').toLowerCase();
+    return lower.includes('cuktech') || lower.includes('njcuk') || lower.includes('ad1204');
+  }
+
+  function productIdFromBeacon(value) {
+    if (!value || value.byteLength < 4) return null;
+    const view = value instanceof DataView ? value : new DataView(value.buffer, value.byteOffset, value.byteLength);
+    return view.getUint8(2) | (view.getUint8(3) << 8);
+  }
+
+  function watchBeacon(target) {
+    if (!target || typeof target.watchAdvertisements !== 'function') return;
+    target.addEventListener('advertisementreceived', (event) => {
+      try {
+        const serviceData = event.serviceData;
+        if (!serviceData) return;
+        let isCharger = false;
+        serviceData.forEach((value, key) => {
+          if (String(key).toLowerCase().includes('fe95') && productIdFromBeacon(value) === CHARGER_PRODUCT_ID) {
+            isCharger = true;
+          }
+        });
+        if (isCharger && state.deviceName !== CHARGER_NAME) {
+          state.deviceName = CHARGER_NAME;
+          emit();
+        }
+      } catch (e) {
+        /* advertisement parsing is best effort */
+      }
+    });
+    try {
+      const watched = target.watchAdvertisements();
+      if (watched && watched.catch) watched.catch(() => {});
+    } catch (e) {
+      /* watching advertisements is optional */
+    }
+  }
 
   function bytes(...list) {
     return new Uint8Array(list);
@@ -231,6 +276,7 @@
     state.connected = false;
     state.authenticated = false;
     state.deviceName = null;
+    state.advertisedName = '';
     state.firmware = null;
     state.readings = {};
     state.protocols = {};
@@ -787,8 +833,10 @@
       }
 
       device = picked;
-      state.deviceName = picked.name || 'Thiết bị BLE';
+      state.advertisedName = picked.name || '';
+      state.deviceName = looksLikeChargerName(picked.name) ? CHARGER_NAME : picked.name || 'Thiết bị BLE';
       device.addEventListener('gattserverdisconnected', onDisconnected);
+      watchBeacon(device);
       setStatus('Đang kết nối BLE…');
 
       const server = await device.gatt.connect();
@@ -843,6 +891,11 @@
         setStatus('Thiết bị này không có kênh MiOT của củ sạc (thiếu 0010 / 0019 / 001A / 001B)');
         return;
       }
+
+      // It exposes the charger's MiOT channels, so from here on it is named
+      // CUKTECH 10 Ultra whatever the browser showed in its chooser.
+      state.deviceName = CHARGER_NAME;
+      emit();
 
       const token = fromHex(state.tokenHex);
       if (!token) {
