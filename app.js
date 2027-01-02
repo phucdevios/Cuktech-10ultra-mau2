@@ -139,7 +139,17 @@ const MODES = {
   night: { scale: 0.35 },
 };
 
-const state = { mode: 'auto', openId: null, sheetKind: null, boost: true, ai: true, wakeMin: 6 * 60, nowMin: 19 * 60 + 20, nightEnded: false };
+const state = {
+  mode: 'auto',
+  openId: null,
+  sheetKind: null,
+  boost: true,
+  ai: true,
+  wakeMin: 6 * 60,
+  nowMin: 19 * 60 + 20,
+  nightEnded: false,
+  settings: { scene: 1, timeout: 1, offIdle: false, dirLock: false, usbLow: false },
+};
 
 // Overnight plan: the charger walks down from a 5V bulk stage to trickle and
 // finally switches every port off when the wake-up time is reached.
@@ -175,6 +185,7 @@ const stagesEl = document.getElementById('stages');
 const els = {
   statusTime: document.getElementById('statusTime'),
   bleButton: document.getElementById('bleButton'),
+  settingsButton: document.getElementById('settingsButton'),
   bleDot: document.getElementById('bleDot'),
   bleLabel: document.getElementById('bleLabel'),
   tempPill: document.getElementById('tempPill'),
@@ -762,6 +773,8 @@ function openSheet(id) {
   const charger = CHARGER[p.id];
   const live = p.on && !p.detecting;
   const wanted = DEVICE_CATALOG[p.deviceIdx].profiles[0];
+  const liveNow = liveState();
+  const deviceCountdown = liveNow ? liveNow.countdowns[PORTS.indexOf(p) + 1] : null;
   const fallback =
     live && !p.matched
       ? `<div class="sheet-hint">Cổng ${p.id} không hỗ trợ ${wanted.proto} ${wanted.v}V — đã tự chuyển sang ${p.proto} ${p.vNow}V</div>`
@@ -780,6 +793,7 @@ function openSheet(id) {
       <div><dt>Giao thức nhận diện</dt><dd><span class="proto proto-${p.protoKey}">${p.proto}</span></dd></div>
       <div><dt>Điện áp / dòng</dt><dd>${live ? `${p.vNow}V / ${p.a.toFixed(2)}A` : p.detecting ? 'Đang đàm phán…' : 'Chưa cấp nguồn'}</dd></div>
       <div><dt>Công suất tối đa cổng</dt><dd>${charger.max}W</dd></div>
+      ${deviceCountdown ? `<div><dt>Hẹn tắt trên củ sạc</dt><dd>${deviceCountdown} phút</dd></div>` : ''}
     </dl>
     ${fallback}
     <div class="sheet-timers">
@@ -833,6 +847,16 @@ function setTimer(id, kind, at) {
     p.timerOff = at;
   } else {
     p.timerOn = at;
+  }
+  const ble = window.CuktechBLE;
+  if (liveState() && ble && kind === 'off') {
+    const index = PORTS.indexOf(p) + 1;
+    if (at === null) {
+      ble.setCountdown(index, 0);
+    } else {
+      const minutes = Math.max(1, Math.min(1440, (at - state.nowMin + 1440) % 1440 || 1440));
+      ble.setCountdown(index, minutes);
+    }
   }
   render();
   if (state.openId === id && !sheetEl.hidden) openSheet(id);
@@ -1109,6 +1133,127 @@ function updateBleSheet() {
   if (note) note.hidden = Boolean(st.supported);
 }
 
+/* ---------- Cài đặt củ sạc ---------- */
+
+const SCENE_OPTIONS = [
+  { id: 1, title: 'AI AUTO', sub: 'Tự động chia dòng' },
+  { id: 2, title: 'APPLE FOCUS', sub: 'Ưu tiên Apple' },
+  { id: 3, title: 'MAX PORT (ĐƠN)', sub: 'Dồn công suất 1 cổng' },
+  { id: 4, title: 'BALANCED (ĐÔI)', sub: 'Cân bằng đa thiết bị' },
+];
+const TIMEOUT_OPTIONS = [
+  { id: 5, label: '1 phút' },
+  { id: 1, label: '5 phút' },
+  { id: 2, label: '10 phút' },
+  { id: 3, label: '30 phút' },
+  { id: 4, label: 'Luôn bật' },
+];
+
+function settingsValues() {
+  const live = liveState();
+  const sim = state.settings;
+  return {
+    live: Boolean(live),
+    scene: live && live.scene != null ? live.scene : sim.scene,
+    timeout: live && live.screenTimeout != null ? live.screenTimeout : sim.timeout,
+    offIdle: live && live.screenOffIdle != null ? live.screenOffIdle : sim.offIdle,
+    dirLock: live && live.screenDirLock != null ? live.screenDirLock : sim.dirLock,
+    usbLow: live && live.usbALowCurrent != null ? live.usbALowCurrent : sim.usbLow,
+  };
+}
+
+function openSettingsSheet() {
+  state.openId = null;
+  state.sheetKind = 'settings';
+
+  sheetEl.innerHTML = `
+    <div class="sheet-head">
+      <div>
+        <div class="eyebrow">CÀI ĐẶT CỦ SẠC</div>
+        <div class="sheet-title">Chế độ sạc & màn hình</div>
+      </div>
+      <button class="sheet-close" type="button" aria-label="Đóng">✕</button>
+    </div>
+    <div class="settings-block">
+      <div class="eyebrow">CHẾ ĐỘ SẠC (4 CHẾ ĐỘ)</div>
+      <div class="scene-list">
+        ${SCENE_OPTIONS.map(
+          (o) => `<button class="scene-option" type="button" data-scene="${o.id}"><strong>${o.title}</strong><span>${o.sub}</span></button>`
+        ).join('')}
+      </div>
+    </div>
+    <div class="settings-block">
+      <div class="eyebrow">TỰ TẮT MÀN HÌNH</div>
+      <div class="timeout-list">
+        ${TIMEOUT_OPTIONS.map((o) => `<button class="timeout-chip" type="button" data-timeout="${o.id}">${o.label}</button>`).join('')}
+      </div>
+    </div>
+    <div class="settings-block">
+      <div class="eyebrow">CÔNG TẮC KHÁC</div>
+      <div class="switch-row"><span>Tắt khi rảnh</span><button class="switch" id="setOffIdle" type="button" role="switch" aria-checked="false" aria-label="Tắt khi rảnh"></button></div>
+      <div class="switch-row"><span>Khóa xoay màn hình</span><button class="switch" id="setDirLock" type="button" role="switch" aria-checked="false" aria-label="Khóa xoay màn hình"></button></div>
+      <div class="switch-row"><span>Sạc nhỏ giọt cổng A</span><button class="switch" id="setUsbLow" type="button" role="switch" aria-checked="false" aria-label="Sạc nhỏ giọt cổng A"></button></div>
+    </div>
+    <p class="ble-note" id="settingsNote">Cần kết nối Bluetooth và xác thực MiOT để đọc/ghi cài đặt xuống củ sạc; chưa kết nối thì các nút chỉ đổi trên giao diện (mô phỏng).</p>
+  `;
+
+  sheetEl.hidden = false;
+  backdropEl.hidden = false;
+
+  sheetEl.querySelector('.sheet-close').addEventListener('click', closeSheet);
+  sheetEl.querySelectorAll('.scene-option').forEach((btn) => {
+    btn.addEventListener('click', () => applySetting('scene', Number(btn.dataset.scene)));
+  });
+  sheetEl.querySelectorAll('.timeout-chip').forEach((btn) => {
+    btn.addEventListener('click', () => applySetting('timeout', Number(btn.dataset.timeout)));
+  });
+  document.getElementById('setOffIdle').addEventListener('click', () => applySetting('offIdle', !settingsValues().offIdle));
+  document.getElementById('setDirLock').addEventListener('click', () => applySetting('dirLock', !settingsValues().dirLock));
+  document.getElementById('setUsbLow').addEventListener('click', () => applySetting('usbLow', !settingsValues().usbLow));
+
+  updateSettingsSheet();
+}
+
+function applySetting(kind, value) {
+  const ble = window.CuktechBLE;
+  const live = liveState();
+  if (kind === 'scene') state.settings.scene = value;
+  else if (kind === 'timeout') state.settings.timeout = value;
+  else if (kind === 'offIdle') state.settings.offIdle = value;
+  else if (kind === 'dirLock') state.settings.dirLock = value;
+  else if (kind === 'usbLow') state.settings.usbLow = value;
+
+  if (live && ble) {
+    if (kind === 'scene') ble.setScene(value);
+    else if (kind === 'timeout') ble.setScreenTimeout(value);
+    else if (kind === 'offIdle') ble.setScreenOffIdle(value);
+    else if (kind === 'dirLock') ble.setScreenDirLock(value);
+    else if (kind === 'usbLow') ble.setUsbALowCurrent(value);
+  }
+  render();
+  updateSettingsSheet();
+}
+
+function updateSettingsSheet() {
+  if (state.sheetKind !== 'settings' || sheetEl.hidden) return;
+  const values = settingsValues();
+  sheetEl.querySelectorAll('.scene-option').forEach((btn) => {
+    btn.classList.toggle('active', Number(btn.dataset.scene) === values.scene);
+  });
+  sheetEl.querySelectorAll('.timeout-chip').forEach((btn) => {
+    btn.classList.toggle('active', Number(btn.dataset.timeout) === values.timeout);
+  });
+  const setSwitch = (id, on) => {
+    const el = document.getElementById(id);
+    if (el) el.setAttribute('aria-checked', String(Boolean(on)));
+  };
+  setSwitch('setOffIdle', values.offIdle);
+  setSwitch('setDirLock', values.dirLock);
+  setSwitch('setUsbLow', values.usbLow);
+  const note = document.getElementById('settingsNote');
+  if (note) note.hidden = values.live;
+}
+
 function setMode(mode) {
   state.mode = mode;
   viewOverview.hidden = mode !== 'auto';
@@ -1301,6 +1446,7 @@ function saveState(force) {
     ai: state.ai,
     wakeMin: state.wakeMin,
     nightEnded: state.nightEnded,
+    settings: state.settings,
     ports: PORTS.map((p) => ({
       id: p.id,
       on: p.on,
@@ -1331,6 +1477,9 @@ function restoreState() {
   state.ai = data.ai !== false;
   if (typeof data.wakeMin === 'number') state.wakeMin = ((Math.floor(data.wakeMin) % 1440) + 1440) % 1440;
   state.nightEnded = data.nightEnded === true;
+  if (data.settings && typeof data.settings === 'object') {
+    state.settings = { ...state.settings, ...data.settings };
+  }
 
   if (Array.isArray(data.ports)) {
     data.ports.forEach((sp) => {
@@ -1363,12 +1512,14 @@ document.addEventListener('visibilitychange', () => {
 });
 
 document.getElementById('bleButton').addEventListener('click', openBleSheet);
+els.settingsButton.addEventListener('click', openSettingsSheet);
 
 if (window.CuktechBLE) {
   window.CuktechBLE.onUpdate(() => {
     render();
     if (state.mode === 'perf') applyBoostToDevice(false);
     if (!sheetEl.hidden && state.sheetKind === 'ble') updateBleSheet();
+    else if (!sheetEl.hidden && state.sheetKind === 'settings') updateSettingsSheet();
     else if (!sheetEl.hidden && state.sheetKind === 'port' && state.openId) openSheet(state.openId);
   });
 }

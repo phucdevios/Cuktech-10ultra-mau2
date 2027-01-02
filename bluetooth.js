@@ -34,6 +34,9 @@
     countdowns: {},
     scene: null,
     usbALowCurrent: null,
+    screenTimeout: null,
+    screenOffIdle: null,
+    screenDirLock: null,
     tokenHex: '',
   };
 
@@ -286,6 +289,9 @@
     state.countdowns = {};
     state.scene = null;
     state.usbALowCurrent = null;
+    state.screenTimeout = null;
+    state.screenOffIdle = null;
+    state.screenDirLock = null;
   }
 
   const queues = new Map();
@@ -434,8 +440,14 @@
       state.countdowns[piid - 8] = value & 0xffff;
     } else if (piid === 5) {
       state.scene = value & 0xff;
+    } else if (piid === 6) {
+      state.screenTimeout = value & 0xff;
     } else if (piid === 0x0f) {
       state.usbALowCurrent = value !== 0;
+    } else if (piid === 0x13) {
+      state.screenOffIdle = value !== 0;
+    } else if (piid === 0x14) {
+      state.screenDirLock = value !== 0;
     }
   }
 
@@ -665,6 +677,34 @@
     state.usbALowCurrent = Boolean(enabled);
     emit();
     return true;
+  }
+
+  async function setScreenTimeout(value) {
+    if (!state.authenticated) return false;
+    const timeout = Math.max(1, Math.min(5, Math.round(value)));
+    if (!(await setProperty(6, timeout))) return false;
+    if (!(await verifyValue(6, timeout))) return false;
+    state.screenTimeout = timeout;
+    emit();
+    return true;
+  }
+
+  async function setFlagProperty(piid, key, enabled) {
+    if (!state.authenticated) return false;
+    const raw = enabled ? 1 : 0;
+    if (!(await setProperty(piid, raw))) return false;
+    if (!(await verifyValue(piid, raw))) return false;
+    state[key] = Boolean(enabled);
+    emit();
+    return true;
+  }
+
+  function setScreenOffIdle(enabled) {
+    return setFlagProperty(0x13, 'screenOffIdle', enabled);
+  }
+
+  function setScreenDirLock(enabled) {
+    return setFlagProperty(0x14, 'screenDirLock', enabled);
   }
 
   async function refreshAllProperties() {
@@ -997,6 +1037,9 @@
     setCountdown,
     setScene,
     setUsbALowCurrent,
+    setScreenTimeout,
+    setScreenOffIdle,
+    setScreenDirLock,
     setToken,
     fromHex,
     onUpdate(fn) {

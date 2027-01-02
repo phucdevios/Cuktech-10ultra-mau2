@@ -13,6 +13,8 @@ App điều khiển củ sạc CUKTECH 10 ULTRA (120W GaN) dựng bằng HTML/CS
 - Hẹn giờ bật/tắt từng cổng (lưu qua bộ nhớ trình duyệt, áp dụng bù các mốc bị lỡ khi mở lại).
 - Kết nối **Bluetooth thật (Web Bluetooth)** tới củ sạc qua dịch vụ MiOT FE95, xem `HUONG_DAN_KET_NOI_BLUETOOTH.md`. Chưa kết nối (hoặc trình duyệt không hỗ trợ, ví dụ Safari trên iPhone) thì app chạy mô phỏng.
 - **Đăng nhập Xiaomi bằng mã QR** để tự lấy mã token của củ sạc: `server.js` đứng ra gọi API Xiaomi (trình duyệt không gọi chéo được), `app.js` chỉ gọi các đường `/api/xiaomi/*`.
+- **Cài đặt củ sạc** (nút bánh răng cạnh dòng trạng thái BLE): 4 chế độ sạc (AI AUTO / APPLE FOCUS / MAX PORT / BALANCED), tự tắt màn hình (1/5/10/30 phút / luôn bật), tắt khi rảnh, khóa xoay màn hình, sạc nhỏ giọt cổng A — ghi thẳng xuống củ sạc (PIID 5, 6, 0x13, 0x14, 0x0F) khi đã xác thực MiOT, chưa kết nối thì đổi trên giao diện mô phỏng.
+- Hẹn giờ tắt cổng ở bảng chi tiết cổng khi đang kết nối thật cũng gửi hẹn xuống củ sạc (PIID 9–12) và hiện "Hẹn tắt trên củ sạc: … phút".
 - Icon củ sạc: `favicon.png`, `apple-touch-icon.png`, `.freemilk/icon.png`.
 
 ## Chạy
