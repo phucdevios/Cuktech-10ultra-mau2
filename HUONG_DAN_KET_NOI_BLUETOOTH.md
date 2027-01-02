@@ -11,8 +11,9 @@ Phần này đã được cài trong `bluetooth.js` của app web: dịch vụ F
 3. **Mã token MiOT** 24 ký tự hex là **không bắt buộc**: bỏ trống vẫn ghép nối BLE được (đọc firmware, báo đã kết nối) nhưng số đo trực tiếp và điều khiển cổng cần token. Ai đã có token thì dán vào ô này rồi rời ô nhập; token chỉ lưu trong bộ nhớ trình duyệt trên máy này. Dán token sau khi đã kết nối thì app tự xác thực ngay.
 4. Bấm **QUÉT THIẾT BỊ CUKTECH** → chọn củ sạc trong hộp thoại của trình duyệt. Không thấy thì bấm **"Không thấy củ sạc? Chọn thiết bị khác"** để hiện mọi thiết bị BLE quanh máy. Hộp thoại của trình duyệt hiện đúng tên quảng bá của thiết bị (có thể là tên ngẫu nhiên kiểu MiBeacon); app nhận diện củ sạc qua tên chứa `cuktech`/`njcuk`/`ad1204`, qua product ID `0x660E` trong gói quảng bá FE95, hoặc qua việc thiết bị có đủ kênh MiOT 0010/0019/001A/001B, rồi luôn hiện tên **CUKTECH 10 Ultra** (tên quảng bá gốc xem ở dòng "Tên quảng bá" trong bảng Kết nối).
 5. Khi xác thực xong, số đo trên app chuyển sang **trực tiếp từ củ sạc** (W, V, A, giao thức, bật/tắt cổng), bảng Kết nối hiện **"Trực tiếp từ củ sạc"**; dải **Màn hình TFT củ sạc** cũng chuyển sang trực tiếp: cột từng cổng theo công suất thật và dòng tiêu đề hiện giao thức kèm công suất đã thoả thuận (theo PIID 17/18). Bấm **NGẮT KẾT NỐI** để quay lại chế độ mô phỏng.
-6. Hẹn giờ bật/tắt vẫn do app giữ; khi đang kết nối thật, tới giờ app gửi lệnh SET PIID 16 xuống củ sạc và đọc lại để xác minh.
-7. Nhiệt độ, biểu đồ và các chế độ Hiệu năng/Qua đêm là phần mô phỏng — củ sạc không báo nhiệt độ qua kênh này nên ô nhiệt độ được ẩn khi đang hiển thị số đo trực tiếp.
+6. Hẹn giờ bật/tắt từng cổng vẫn do app giữ; khi đang kết nối thật, tới giờ app gửi lệnh SET PIID 16 xuống củ sạc và đọc lại để xác minh.
+7. Chế độ **Qua đêm** khi đang kết nối thật sẽ gửi hẹn tắt (PIID 9–12, số phút còn lại tới giờ thức dậy) xuống củ sạc mỗi khi bạn chỉnh giờ thức dậy hoặc bật lại một cổng, để củ sạc tự tắt đúng giờ kể cả khi app đóng; bảng Qua đêm hiện "Củ sạc hẹn tắt: C1 …p · C2 …p" để biết máy đã nhận hẹn. Phần giảm công suất theo giai đoạn Sạc → Ổn định → Nhỏ giọt và lúc tự ngắt trên giao diện vẫn là mô phỏng theo đồng hồ trong app.
+8. Nhiệt độ và biểu đồ đường cong là phần mô phỏng — củ sạc không báo nhiệt độ qua kênh này nên ô nhiệt độ được ẩn (hiện "—") khi đang hiển thị số đo trực tiếp.
 
 ## Chuẩn bị
 

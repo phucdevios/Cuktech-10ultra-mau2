@@ -627,6 +627,18 @@
     return true;
   }
 
+  async function setCountdown(portIndex, minutes) {
+    if (!state.authenticated) return false;
+    if (!(portIndex >= 1 && portIndex <= 4)) return false;
+    const clamped = Math.max(0, Math.min(1440, Math.round(minutes)));
+    const piid = 8 + portIndex;
+    if (!(await setProperty(piid, clamped, 3, 2))) return false;
+    if (!(await verifyValue(piid, clamped))) return false;
+    state.countdowns[portIndex] = clamped;
+    emit();
+    return true;
+  }
+
   async function refreshAllProperties() {
     for (const piid of [1, 2, 3, 4, 5, 6, 16, 17, 18, 0x0f, 0x13, 0x14, 9, 10, 11, 12]) {
       if (!state.authenticated) return;
@@ -954,6 +966,7 @@
     connect,
     disconnect,
     setPort,
+    setCountdown,
     setToken,
     fromHex,
     onUpdate(fn) {

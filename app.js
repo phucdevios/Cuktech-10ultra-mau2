@@ -139,7 +139,16 @@ const MODES = {
   night: { scale: 0.35 },
 };
 
-const state = { mode: 'auto', openId: null, sheetKind: null, boost: true, ai: true, wakeMin: 6 * 60, nowMin: 19 * 60 + 20 };
+const state = { mode: 'auto', openId: null, sheetKind: null, boost: true, ai: true, wakeMin: 6 * 60, nowMin: 19 * 60 + 20, nightEnded: false };
+
+// Overnight plan: the charger walks down from a 5V bulk stage to trickle and
+// finally switches every port off when the wake-up time is reached.
+const NIGHT_STAGES = [
+  { name: 'Sạc', detail: 'Sạc nhanh 5V', mult: 3 },
+  { name: 'Ổn định', detail: 'Giữ ổn định 5V', mult: 2 },
+  { name: 'Nhỏ giọt', detail: 'Nhỏ giọt 5V', mult: 1 },
+  { name: 'Ngắt', detail: 'Đã ngắt sạc', mult: 0 },
+];
 
 const icons = {
   usbC: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="8" width="19" height="8" rx="4"/><path d="M7 12h10" stroke-linecap="round"/></svg>',
@@ -189,6 +198,9 @@ const els = {
   chartArea: document.getElementById('chartArea'),
   chartDot: document.getElementById('chartDot'),
   nightTotal: document.getElementById('nightTotal'),
+  nightEyebrowText: document.getElementById('nightEyebrowText'),
+  nightDeviceNote: document.getElementById('nightDeviceNote'),
+  nightRestart: document.getElementById('nightRestart'),
   nightBadge: document.getElementById('nightBadge'),
   nightTemp: document.getElementById('nightTemp'),
   nightCurrent: document.getElementById('nightCurrent'),
@@ -225,6 +237,19 @@ function updateBleHeader() {
 
 function timerAhead(at) {
   return (at - state.nowMin + 1440) % 1440;
+}
+
+function nightRemaining() {
+  return (state.wakeMin - state.nowMin + 1440) % 1440;
+}
+
+function nightStage() {
+  if (state.nightEnded) return { index: 3, ...NIGHT_STAGES[3] };
+  const remaining = nightRemaining();
+  if (remaining === 0) return { index: 3, ...NIGHT_STAGES[3] };
+  if (remaining > 360) return { index: 0, ...NIGHT_STAGES[0] };
+  if (remaining > 180) return { index: 1, ...NIGHT_STAGES[1] };
+  return { index: 2, ...NIGHT_STAGES[2] };
 }
 
 function nextTimer(p) {
@@ -326,7 +351,8 @@ function negotiate(p) {
 
   if (state.mode === 'night' && state.ai) {
     const d5 = dev.profiles.find((x) => x.v === low.v) || devLow;
-    const a = Math.min(low.a, charger.nightA, d5.a);
+    const stage = nightStage();
+    const a = Math.min(low.a, charger.nightA * stage.mult, d5.a);
     return { proto: low.proto, protoKey: low.protoKey, deviceName: dev.name, v: low.v, a, w: low.v * a, matched: true };
   }
 
@@ -559,7 +585,7 @@ function render() {
   els.perfTotal.style.color = color;
   els.perfTotal.style.textShadow = flowing ? `0 0 20px ${glow}` : 'none';
   els.perfEff.textContent = eff + '% hiệu suất';
-  els.perfTemp.textContent = temp + '°C';
+  els.perfTemp.textContent = live ? '—' : temp + '°C';
   els.perfCurrent.textContent = current.toFixed(1) + 'A';
   els.boostSwitch.setAttribute('aria-checked', String(state.boost));
   els.boostState.textContent = state.boost ? 'Đang bật' : 'Đang tắt';
@@ -568,29 +594,51 @@ function render() {
 
   // Night view
   const wake = formatClock(state.wakeMin);
-  const remain = (state.wakeMin - state.nowMin + 1440) % 1440 || 1440;
+  const stage = nightStage();
+  const remainingRaw = nightRemaining();
+  const remain = remainingRaw || 1440;
   const remainH = Math.floor(remain / 60);
   const remainM = remain % 60;
+  const liveNight = Boolean(live);
 
   els.nightTotal.textContent = total.toFixed(1);
   els.nightTotal.style.color = color;
   els.nightTotal.style.textShadow = flowing ? `0 0 20px ${glow}` : 'none';
-  els.nightBadge.textContent = `Giảm ${Math.max(0, Math.round(100 - pct))}% tải`;
-  els.nightTemp.textContent = temp + '°C';
+  els.nightEyebrowText.textContent = `${state.ai ? 'AI QUA ĐÊM' : 'QUA ĐÊM'} • ${stage.name.toUpperCase()}`;
+  els.nightBadge.textContent = state.nightEnded
+    ? `Đã ngắt lúc ${wake}`
+    : liveNight
+      ? 'Số đo trực tiếp'
+      : `Giảm ${Math.max(0, Math.round(100 - pct))}% tải`;
+  els.nightTemp.textContent = liveNight ? '—' : temp + '°C';
   els.nightCurrent.textContent = current.toFixed(1) + 'A';
   els.nightWakeChip.textContent = wake;
   els.nightAllocNote.textContent = `${active} cổng ngủ`;
   els.aiSwitch.setAttribute('aria-checked', String(state.ai));
   els.aiState.textContent = state.ai ? 'Đang bật' : 'Đang tắt';
   els.wakeTime.textContent = wake;
-  els.wakeLeft.textContent = `Còn ${remainH}h${String(remainM).padStart(2, '0')}`;
-  els.wakeNote.textContent = `Ngắt lúc ${wake}`;
+  els.wakeLeft.textContent = state.nightEnded ? 'Đã ngắt' : `Còn ${remainH}h${String(remainM).padStart(2, '0')}`;
+  els.wakeNote.textContent = state.nightEnded ? `Đã ngắt lúc ${wake}` : `Ngắt lúc ${wake}`;
+  els.nightRestart.hidden = !state.nightEnded;
 
-  const stageIndex = state.ai ? 2 : 0;
-  Array.from(stagesEl.children).forEach((stage, i) => {
-    stage.classList.toggle('active', i === stageIndex);
-    stage.classList.toggle('done', i < stageIndex);
+  Array.from(stagesEl.children).forEach((stageEl, i) => {
+    stageEl.classList.toggle('active', i === stage.index);
+    stageEl.classList.toggle('done', i < stage.index);
   });
+
+  if (liveNight) {
+    const parts = PORTS.map((p, i) => {
+      const cd = live.countdowns[i + 1];
+      return p.on && cd ? `${p.id} ${cd}p` : null;
+    }).filter(Boolean);
+    els.nightDeviceNote.hidden = false;
+    els.nightDeviceNote.textContent = parts.length
+      ? `Củ sạc hẹn tắt: ${parts.join(' · ')}`
+      : 'Củ sạc chưa có hẹn tắt — chỉnh giờ thức dậy để đồng bộ';
+  } else {
+    els.nightDeviceNote.hidden = true;
+    els.nightDeviceNote.textContent = '';
+  }
 
   // Port cards, TFT bars and allocation rows
   PORTS.forEach((p) => {
@@ -647,7 +695,12 @@ function togglePort(id, on) {
   const live = liveState();
   if (live) {
     const index = PORTS.indexOf(p) + 1;
-    window.CuktechBLE.setPort(index, on);
+    window.CuktechBLE.setPort(index, on).then((ok) => {
+      if (ok && on && state.mode === 'night' && !state.nightEnded) {
+        const remaining = Math.max(1, Math.min(1440, nightRemaining() || 1440));
+        window.CuktechBLE.setCountdown(index, remaining);
+      }
+    });
     return;
   }
 
@@ -816,6 +869,7 @@ function applyTimers() {
 
 setInterval(() => {
   state.nowMin = (state.nowMin + 1) % 1440;
+  if (state.mode === 'night' && !state.nightEnded && nightRemaining() === 0) endNight();
   const changed = applyTimers();
   render();
   if (changed && state.openId && !sheetEl.hidden) openSheet(state.openId);
@@ -926,6 +980,69 @@ function setMode(mode) {
   viewPerf.hidden = mode !== 'perf';
   viewNight.hidden = mode !== 'night';
   document.querySelectorAll('.mode').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+
+  // Entering the overnight screen starts a fresh session if last night's
+  // session already ended and the new wake-up time is still ahead.
+  if (mode === 'night' && state.nightEnded && nightRemaining() > 0) {
+    state.nightEnded = false;
+    PORTS.forEach((p) => {
+      if (p.on) return;
+      if (liveState()) togglePort(p.id, true);
+      else {
+        p.on = true;
+        detect(p.id);
+      }
+    });
+  }
+
+  render();
+  if (mode === 'night') syncNightToDevice();
+}
+
+// Ends the overnight session: every port is switched off and the plan shows
+// the final "Ngắt" step until the user starts again.
+function endNight() {
+  if (state.nightEnded) return;
+  state.nightEnded = true;
+  const live = liveState();
+  PORTS.forEach((p, i) => {
+    if (!p.on) return;
+    if (live) {
+      window.CuktechBLE.setPort(i + 1, false).then(() => {
+        if (window.CuktechBLE) window.CuktechBLE.setCountdown(i + 1, 0);
+      });
+    } else {
+      clearTimeout(detectTimers.get(p.id));
+      p.detecting = false;
+      p.on = false;
+    }
+  });
+  render();
+}
+
+// Hands the wake-up time to a real charger as a per-port countdown (PIID 9..12),
+// so it switches off on its own even if the app is closed.
+function syncNightToDevice() {
+  const ble = window.CuktechBLE;
+  if (!ble || !liveState() || state.mode !== 'night' || state.nightEnded) return;
+  const remaining = Math.max(1, Math.min(1440, nightRemaining() || 1440));
+  PORTS.forEach((p, i) => {
+    if (p.on) ble.setCountdown(i + 1, remaining);
+  });
+}
+
+function restartNight() {
+  state.nightEnded = false;
+  state.wakeMin = (state.nowMin + 8 * 60) % 1440;
+  PORTS.forEach((p) => {
+    if (p.on) return;
+    if (liveState()) togglePort(p.id, true);
+    else {
+      p.on = true;
+      detect(p.id);
+    }
+  });
+  syncNightToDevice();
   render();
 }
 
@@ -950,12 +1067,16 @@ els.aiSwitch.addEventListener('click', (e) => {
 document.getElementById('wakeDown').addEventListener('click', () => {
   state.wakeMin = (state.wakeMin - 30 + 1440) % 1440;
   render();
+  if (state.mode === 'night') syncNightToDevice();
 });
 
 document.getElementById('wakeUp').addEventListener('click', () => {
   state.wakeMin = (state.wakeMin + 30) % 1440;
   render();
+  if (state.mode === 'night') syncNightToDevice();
 });
+
+els.nightRestart.addEventListener('click', restartNight);
 
 backdropEl.addEventListener('click', closeSheet);
 document.addEventListener('keydown', (e) => {
@@ -978,6 +1099,7 @@ function saveState(force) {
     boost: state.boost,
     ai: state.ai,
     wakeMin: state.wakeMin,
+    nightEnded: state.nightEnded,
     ports: PORTS.map((p) => ({
       id: p.id,
       on: p.on,
@@ -1007,6 +1129,7 @@ function restoreState() {
   state.boost = data.boost !== false;
   state.ai = data.ai !== false;
   if (typeof data.wakeMin === 'number') state.wakeMin = ((Math.floor(data.wakeMin) % 1440) + 1440) % 1440;
+  state.nightEnded = data.nightEnded === true;
 
   if (Array.isArray(data.ports)) {
     data.ports.forEach((sp) => {
@@ -1029,6 +1152,7 @@ function restoreState() {
   for (let i = 0; i < missed; i++) {
     state.nowMin = (state.nowMin + 1) % 1440;
     applyTimers();
+    if (state.mode === 'night' && !state.nightEnded && nightRemaining() === 0) endNight();
   }
 }
 
