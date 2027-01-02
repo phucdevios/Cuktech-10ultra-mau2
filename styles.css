@@ -1533,3 +1533,78 @@ h1 {
 .switch-row .switch {
   flex: 0 0 auto;
 }
+
+
+/* ---------- History chart, quick scenes, toast ---------- */
+
+.chart-tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.chart-tab {
+  padding: 3px 8px;
+  border: 1px solid var(--panel-border);
+  border-radius: 999px;
+  background: #0a1218;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 9.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.chart-tab.active {
+  border-color: #1b4a58;
+  background: #0f2a33;
+  color: #8fe6f2;
+}
+
+.scene-row {
+  display: flex;
+  gap: 5px;
+}
+
+.perf-scene {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 3px;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  background: #0a1218;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.perf-scene.active {
+  border-color: #1b4a58;
+  background: #0f2a33;
+  color: #8fe6f2;
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 78px;
+  z-index: 60;
+  max-width: min(92%, 400px);
+  padding: 10px 14px;
+  border: 1px solid #1b4a58;
+  border-radius: 12px;
+  background: #0f2a33;
+  color: #cfeef7;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  transform: translateX(-50%);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}

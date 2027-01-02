@@ -149,6 +149,9 @@ const state = {
   nowMin: 19 * 60 + 20,
   nightEnded: false,
   settings: { scene: 1, timeout: 1, offIdle: false, dirLock: false, usbLow: false },
+  history: [],
+  chartMode: 'live',
+  notifyEnabled: false,
 };
 
 // Overnight plan: the charger walks down from a 5V bulk stage to trickle and
@@ -208,6 +211,10 @@ const els = {
   chartLine: document.getElementById('chartLine'),
   chartArea: document.getElementById('chartArea'),
   chartDot: document.getElementById('chartDot'),
+  chartLive: document.getElementById('chartLive'),
+  chartHistory: document.getElementById('chartHistory'),
+  perfScenes: document.getElementById('perfScenes'),
+  toast: document.getElementById('toast'),
   nightTotal: document.getElementById('nightTotal'),
   nightEyebrowText: document.getElementById('nightEyebrowText'),
   nightDeviceNote: document.getElementById('nightDeviceNote'),
@@ -235,6 +242,140 @@ function liveState() {
   const ble = window.CuktechBLE;
   if (!ble || !ble.state || !ble.state.authenticated) return null;
   return ble.state;
+}
+
+/* ---------- Lịch sử công suất, thông báo, log ---------- */
+
+const HISTORY_KEY = 'cuktech-power-history-v1';
+const MAX_HISTORY = 360;
+const logEntries = [];
+let toastTimer = null;
+let lastLoggedStage = null;
+let lastBleStatusLogged = null;
+let lastAuthLogged = null;
+let historyWrites = 0;
+
+function loadHistory() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+    if (Array.isArray(raw)) {
+      state.history = raw
+        .filter((item) => item && typeof item.w === 'number' && typeof item.t === 'number')
+        .slice(-MAX_HISTORY);
+    }
+  } catch (e) {
+    state.history = [];
+  }
+}
+
+function recordHistory(total) {
+  state.history.push({ t: state.nowMin, w: Math.round(total * 10) / 10 });
+  if (state.history.length > MAX_HISTORY) state.history.shift();
+  historyWrites = (historyWrites + 1) % 10;
+  if (historyWrites === 0) {
+    try {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(state.history));
+    } catch (e) {
+      /* storage unavailable */
+    }
+  }
+}
+
+function showToast(text) {
+  const el = els.toast;
+  if (!el) return;
+  el.textContent = text;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    el.hidden = true;
+  }, 3500);
+}
+
+function logLine(text) {
+  logEntries.push(`[${formatClock(state.nowMin)}] ${text}`);
+  if (logEntries.length > 300) logEntries.shift();
+}
+
+function notifyEvent(title, body) {
+  showToast(`${title}: ${body}`);
+  logLine(`${title}: ${body}`);
+  try {
+    if (state.notifyEnabled && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      new Notification(title, { body, icon: 'favicon.png' });
+    }
+  } catch (e) {
+    /* notifications are optional */
+  }
+}
+
+function buildLogText() {
+  const ble = window.CuktechBLE;
+  const live = ble ? ble.state : null;
+  const lines = [];
+  lines.push('CUKTECH 10 ULTRA — log chẩn đoán');
+  lines.push('Thời điểm xuất: ' + new Date().toISOString());
+  lines.push('Trình duyệt: ' + navigator.userAgent);
+  lines.push('Web Bluetooth: ' + (navigator.bluetooth ? 'có' : 'không'));
+  lines.push('Chế độ: ' + state.mode + ' · đồng hồ ' + formatClock(state.nowMin) + ' · giờ thức ' + formatClock(state.wakeMin));
+  lines.push('Thông báo: ' + (state.notifyEnabled ? 'bật' : 'tắt'));
+  if (live) {
+    lines.push('--- BLE ---');
+    lines.push('Trạng thái: ' + live.status);
+    lines.push('Thiết bị: ' + (live.deviceName || '—') + ' (quảng bá: ' + (live.advertisedName || '—') + ')');
+    lines.push('Firmware: ' + (live.firmware || '—'));
+    lines.push('Xác thực MiOT: ' + (live.authenticated ? 'có' : 'không'));
+    lines.push('Chế độ sạc (PIID 5): ' + (live.scene == null ? '—' : live.scene));
+    lines.push('Nhỏ giọt cổng A: ' + (live.usbALowCurrent == null ? '—' : live.usbALowCurrent));
+    lines.push('Tắt màn hình (PIID 6): ' + (live.screenTimeout == null ? '—' : live.screenTimeout));
+    lines.push('Tắt khi rảnh: ' + (live.screenOffIdle == null ? '—' : live.screenOffIdle));
+    lines.push('Khóa xoay: ' + (live.screenDirLock == null ? '—' : live.screenDirLock));
+    lines.push('Mask cổng: ' + (live.mask == null ? '—' : live.mask));
+    PORTS.forEach((p, i) => {
+      const r = live.readings[i + 1];
+      const proto = live.protocols[i + 1];
+      lines.push(
+        `Cổng ${p.id}: ` +
+          (r ? `${r.watts.toFixed(1)}W ${r.volts}V ${r.amps.toFixed(2)}A` : 'chưa có số đo') +
+          ` · giao thức ${proto && proto.code ? proto.label : '—'}` +
+          ` · hẹn tắt ${live.countdowns[i + 1] || 0}p`
+      );
+    });
+  } else {
+    lines.push('--- BLE: chưa kết nối (mô phỏng) ---');
+    PORTS.forEach((p) => {
+      lines.push(`Cổng ${p.id}: ${p.on ? 'bật' : 'tắt'} · ${p.w.toFixed(1)}W · ${p.proto}`);
+    });
+  }
+  lines.push('--- Lịch sử công suất (' + state.history.length + ' mẫu, 1 mẫu = 1 phút mô phỏng) ---');
+  const values = state.history.map((item) => item.w);
+  if (values.length) {
+    const max = Math.max.apply(null, values);
+    const avg = values.reduce((sum, v) => sum + v, 0) / values.length;
+    lines.push(`Cao nhất ${max.toFixed(1)}W · trung bình ${avg.toFixed(1)}W · gần nhất ${values[values.length - 1].toFixed(1)}W`);
+  }
+  lines.push('--- Nhật ký ---');
+  logEntries.forEach((line) => lines.push(line));
+  return lines.join('\n');
+}
+
+function exportLog() {
+  logLine('Xuất log chẩn đoán');
+  const text = buildLogText();
+  try {
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'cuktech-log-' + formatClock(state.nowMin).replace(':', '') + '.txt';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    showToast('Đã tải log chẩn đoán');
+  } catch (e) {
+    showToast('Không xuất được log: ' + (e && e.message ? e.message : e));
+  }
 }
 
 function updateBleHeader() {
@@ -320,6 +461,22 @@ function buildBars() {
     col.innerHTML = `<span class="tft-bar"><i></i></span><span>${p.id}</span>`;
     barsEl.appendChild(col);
     barRefs.set(p.id, { fill: col.querySelector('i') });
+  });
+}
+
+function buildPerfScenes() {
+  const container = els.perfScenes;
+  if (!container) return;
+  container.innerHTML = '';
+  SCENE_OPTIONS.forEach((option) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'perf-scene';
+    btn.dataset.scene = String(option.id);
+    btn.textContent = option.title.replace(' (ĐƠN)', '').replace(' (ĐÔI)', '');
+    btn.title = option.sub;
+    btn.addEventListener('click', () => applySetting('scene', option.id));
+    container.appendChild(btn);
   });
 }
 
@@ -458,6 +615,38 @@ function drawChart(pct) {
   els.chartArea.setAttribute('d', `${line} L ${W - 4} ${H} L 4 ${H} Z`);
 
   const last = pts[pts.length - 1];
+  els.chartDot.setAttribute('r', '3.5');
+  els.chartDot.setAttribute('cx', last[0].toFixed(1));
+  els.chartDot.setAttribute('cy', last[1].toFixed(1));
+}
+
+// Power history recorded by the 1-second tick (one sample per simulated minute).
+function drawChartHistory() {
+  const W = 300;
+  const H = 90;
+  const values = state.history.map((item) => item.w);
+  if (values.length < 2) {
+    els.chartLine.setAttribute('d', '');
+    els.chartArea.setAttribute('d', '');
+    els.chartDot.setAttribute('r', '0');
+    return;
+  }
+  const peak = Math.max(120, Math.max.apply(null, values));
+  const pts = values.map((value, i) => [
+    4 + (i / (values.length - 1)) * (W - 8),
+    H - 8 - (Math.max(0, value) / peak) * (H - 16),
+  ]);
+  let line = `M ${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = pts[i - 1];
+    const [x1, y1] = pts[i];
+    const cx = (x0 + x1) / 2;
+    line += ` C ${cx.toFixed(1)} ${y0.toFixed(1)}, ${cx.toFixed(1)} ${y1.toFixed(1)}, ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+  }
+  els.chartLine.setAttribute('d', line);
+  els.chartArea.setAttribute('d', `${line} L ${W - 4} ${H} L 4 ${H} Z`);
+  const last = pts[pts.length - 1];
+  els.chartDot.setAttribute('r', '3.5');
   els.chartDot.setAttribute('cx', last[0].toFixed(1));
   els.chartDot.setAttribute('cy', last[1].toFixed(1));
 }
@@ -601,7 +790,14 @@ function render() {
   els.boostSwitch.setAttribute('aria-checked', String(state.boost));
   els.boostState.textContent = live ? (state.boost ? 'MAX PORT' : 'AI AUTO') : state.boost ? 'Đang bật' : 'Đang tắt';
   els.allocNote.textContent = live ? `Trực tiếp · ${sceneLabel(live.scene)}` : `${active} cổng hoạt động`;
-  drawChart(pct);
+  if (state.chartMode === 'history') drawChartHistory();
+  else drawChart(pct);
+  els.chartLive.classList.toggle('active', state.chartMode !== 'history');
+  els.chartHistory.classList.toggle('active', state.chartMode === 'history');
+  const sceneNow = live && live.scene != null ? live.scene : state.settings.scene;
+  document.querySelectorAll('.perf-scene').forEach((btn) => {
+    btn.classList.toggle('active', Number(btn.dataset.scene) === sceneNow);
+  });
 
   // Night view
   const wake = formatClock(state.wakeMin);
@@ -878,6 +1074,7 @@ function applyTimers() {
           p.detecting = false;
           p.on = false;
         }
+        notifyEvent('Hẹn giờ', `Đã tắt cổng ${p.id}`);
         changed = true;
       }
     }
@@ -890,6 +1087,7 @@ function applyTimers() {
           p.on = true;
           detect(p.id);
         }
+        notifyEvent('Hẹn giờ', `Đã bật cổng ${p.id}`);
         changed = true;
       }
     }
@@ -904,6 +1102,20 @@ setInterval(() => {
   if (state.mode === 'perf' && liveState()) applyBoostToDevice(false);
   const changed = applyTimers();
   render();
+  recordHistory(computeTotal().total);
+  if (state.mode === 'night') {
+    const stage = nightStage();
+    if (lastLoggedStage !== stage.index) {
+      const previous = lastLoggedStage;
+      lastLoggedStage = stage.index;
+      if (previous !== null) {
+        if (state.nightEnded) notifyEvent('Qua đêm', `Đã ngắt sạc lúc ${formatClock(state.wakeMin)}`);
+        else notifyEvent('Qua đêm', `Chuyển sang giai đoạn ${stage.name}`);
+      }
+    }
+  } else {
+    lastLoggedStage = null;
+  }
   if (changed && state.openId && !sheetEl.hidden) openSheet(state.openId);
 }, 1000);
 
@@ -1059,6 +1271,7 @@ function openBleSheet() {
     <button class="sheet-action" id="bleScanBtn" type="button">QUÉT THIẾT BỊ CUKTECH</button>
     <button class="ble-link" id="bleScanAnyBtn" type="button">Không thấy củ sạc? Chọn thiết bị khác</button>
     <button class="sheet-action secondary" id="bleDisconnectBtn" type="button" hidden>NGẮT KẾT NỐI</button>
+    <button class="ble-link" id="bleExportLog" type="button">Tải log chẩn đoán (.txt)</button>
     <dl class="sheet-rows">
       <div><dt>Thiết bị</dt><dd id="bleDeviceRow">—</dd></div>
       <div><dt>Tên quảng bá</dt><dd id="bleAdvertRow">—</dd></div>
@@ -1103,6 +1316,7 @@ function openBleSheet() {
   document.getElementById('bleDisconnectBtn').addEventListener('click', () => {
     if (ble) ble.disconnect();
   });
+  document.getElementById('bleExportLog').addEventListener('click', exportLog);
 
   updateBleSheet();
 }
@@ -1193,6 +1407,7 @@ function openSettingsSheet() {
       <div class="switch-row"><span>Tắt khi rảnh</span><button class="switch" id="setOffIdle" type="button" role="switch" aria-checked="false" aria-label="Tắt khi rảnh"></button></div>
       <div class="switch-row"><span>Khóa xoay màn hình</span><button class="switch" id="setDirLock" type="button" role="switch" aria-checked="false" aria-label="Khóa xoay màn hình"></button></div>
       <div class="switch-row"><span>Sạc nhỏ giọt cổng A</span><button class="switch" id="setUsbLow" type="button" role="switch" aria-checked="false" aria-label="Sạc nhỏ giọt cổng A"></button></div>
+      <div class="switch-row"><span>Thông báo khi tới giờ / đổi giai đoạn</span><button class="switch" id="setNotify" type="button" role="switch" aria-checked="false" aria-label="Thông báo"></button></div>
     </div>
     <p class="ble-note" id="settingsNote">Cần kết nối Bluetooth và xác thực MiOT để đọc/ghi cài đặt xuống củ sạc; chưa kết nối thì các nút chỉ đổi trên giao diện (mô phỏng).</p>
   `;
@@ -1210,6 +1425,19 @@ function openSettingsSheet() {
   document.getElementById('setOffIdle').addEventListener('click', () => applySetting('offIdle', !settingsValues().offIdle));
   document.getElementById('setDirLock').addEventListener('click', () => applySetting('dirLock', !settingsValues().dirLock));
   document.getElementById('setUsbLow').addEventListener('click', () => applySetting('usbLow', !settingsValues().usbLow));
+  document.getElementById('setNotify').addEventListener('click', () => {
+    state.notifyEnabled = !state.notifyEnabled;
+    if (state.notifyEnabled && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      try {
+        Notification.requestPermission();
+      } catch (e) {
+        /* notifications are optional */
+      }
+    }
+    logLine('Thông báo: ' + (state.notifyEnabled ? 'bật' : 'tắt'));
+    render();
+    updateSettingsSheet();
+  });
 
   updateSettingsSheet();
 }
@@ -1217,6 +1445,7 @@ function openSettingsSheet() {
 function applySetting(kind, value) {
   const ble = window.CuktechBLE;
   const live = liveState();
+  logLine(`Cài đặt ${kind} → ${value}`);
   if (kind === 'scene') state.settings.scene = value;
   else if (kind === 'timeout') state.settings.timeout = value;
   else if (kind === 'offIdle') state.settings.offIdle = value;
@@ -1250,6 +1479,7 @@ function updateSettingsSheet() {
   setSwitch('setOffIdle', values.offIdle);
   setSwitch('setDirLock', values.dirLock);
   setSwitch('setUsbLow', values.usbLow);
+  setSwitch('setNotify', state.notifyEnabled);
   const note = document.getElementById('settingsNote');
   if (note) note.hidden = values.live;
 }
@@ -1447,6 +1677,7 @@ function saveState(force) {
     wakeMin: state.wakeMin,
     nightEnded: state.nightEnded,
     settings: state.settings,
+    notifyEnabled: state.notifyEnabled,
     ports: PORTS.map((p) => ({
       id: p.id,
       on: p.on,
@@ -1480,6 +1711,7 @@ function restoreState() {
   if (data.settings && typeof data.settings === 'object') {
     state.settings = { ...state.settings, ...data.settings };
   }
+  state.notifyEnabled = data.notifyEnabled === true;
 
   if (Array.isArray(data.ports)) {
     data.ports.forEach((sp) => {
@@ -1516,6 +1748,15 @@ els.settingsButton.addEventListener('click', openSettingsSheet);
 
 if (window.CuktechBLE) {
   window.CuktechBLE.onUpdate(() => {
+    const st = window.CuktechBLE.state;
+    if (st.status !== lastBleStatusLogged) {
+      lastBleStatusLogged = st.status;
+      logLine('BLE: ' + st.status);
+    }
+    if (lastAuthLogged === false && st.authenticated) {
+      notifyEvent('Bluetooth', 'Đã xác thực CUKTECH — đang đọc số đo trực tiếp');
+    }
+    lastAuthLogged = st.authenticated;
     render();
     if (state.mode === 'perf') applyBoostToDevice(false);
     if (!sheetEl.hidden && state.sheetKind === 'ble') updateBleSheet();
@@ -1524,9 +1765,21 @@ if (window.CuktechBLE) {
   });
 }
 
+els.chartLive.addEventListener('click', () => {
+  state.chartMode = 'live';
+  render();
+});
+
+els.chartHistory.addEventListener('click', () => {
+  state.chartMode = 'history';
+  render();
+});
+
 buildPorts();
 buildBars();
 buildAllocRows(allocListEl, allocRefs);
 buildAllocRows(nightAllocListEl, nightAllocRefs);
+buildPerfScenes();
+loadHistory();
 restoreState();
 setMode(state.mode);
