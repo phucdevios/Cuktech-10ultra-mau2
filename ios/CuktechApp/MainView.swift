@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 // MARK: - Bảng màu giống app web
 
@@ -277,7 +278,8 @@ private final class WebAppModel: ObservableObject {
             if live {
                 let reading = ble.portReadings[port.id]
                 let proto = ble.portProtocols[port.id]
-                let on = ble.portMask.map { ($0 & UInt32(1 << (port.id - 1))) != 0 } ?? port.on
+                let mask = ble.portMask
+                let on: Bool = mask == nil ? port.on : ((mask! & UInt32(1 << (port.id - 1))) != 0)
                 let label = proto?.label ?? "Chưa nhận diện"
                 return ResolvedPort(id: port.id, name: port.name, kind: port.kind, tint: port.tint,
                                     max: charger.max,
