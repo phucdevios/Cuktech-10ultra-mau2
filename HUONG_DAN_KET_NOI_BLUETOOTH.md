@@ -16,7 +16,8 @@ Phần này đã được cài trong `bluetooth.js` của app web: dịch vụ F
    - Gửi hẹn tắt (PIID 9–12, số phút còn lại tới giờ thức dậy) mỗi khi bạn chỉnh giờ thức dậy hoặc bật lại một cổng, để củ sạc tự tắt đúng giờ kể cả khi app đóng.
    - Giai đoạn **Sạc** đặt chế độ sạc **AI AUTO** (PIID 5 = 1); **Ổn định** và **Nhỏ giọt** chuyển sang **BALANCED** (PIID 5 = 4) để chia đều và hạ dòng; **Nhỏ giọt** bật thêm **sạc nhỏ giọt cổng A** (PIID 0x0F = 1). Rời màn Qua đêm thì app trả lại AI AUTO và tắt nhỏ giọt cổng A. Mọi lệnh ghi đều đọc lại để xác minh.
    - Bảng Qua đêm hiện "Củ sạc: chế độ … · nhỏ giọt A … · hẹn tắt C1 …p" để biết máy đã nhận thiết lập. Phần tính công suất theo giai đoạn khi chưa nối BLE vẫn là mô phỏng.
-8. Nhiệt độ và biểu đồ đường cong là phần mô phỏng — củ sạc không báo nhiệt độ qua kênh này nên ô nhiệt độ được ẩn (hiện "—") khi đang hiển thị số đo trực tiếp.
+8. Màn **Hiệu năng**: công tắc **BOOST** khi đang kết nối thật sẽ đặt chế độ sạc **MAX PORT** (PIID 5 = 3, dồn công suất cho một cổng); tắt BOOST thì trả về **AI AUTO** (1). Dòng trạng thái cạnh tiêu đề "Phân bổ theo cổng" hiện chế độ thật mà củ sạc đang chạy.
+9. Nhiệt độ và biểu đồ đường cong là phần mô phỏng — củ sạc không báo nhiệt độ qua kênh này nên ô nhiệt độ được ẩn (hiện "—") khi đang hiển thị số đo trực tiếp.
 
 ## Chuẩn bị
 

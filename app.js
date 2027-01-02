@@ -588,8 +588,8 @@ function render() {
   els.perfTemp.textContent = live ? '—' : temp + '°C';
   els.perfCurrent.textContent = current.toFixed(1) + 'A';
   els.boostSwitch.setAttribute('aria-checked', String(state.boost));
-  els.boostState.textContent = state.boost ? 'Đang bật' : 'Đang tắt';
-  els.allocNote.textContent = `${active} cổng hoạt động`;
+  els.boostState.textContent = live ? (state.boost ? 'MAX PORT' : 'AI AUTO') : state.boost ? 'Đang bật' : 'Đang tắt';
+  els.allocNote.textContent = live ? `Trực tiếp · ${sceneLabel(live.scene)}` : `${active} cổng hoạt động`;
   drawChart(pct);
 
   // Night view
@@ -877,6 +877,7 @@ setInterval(() => {
   state.nowMin = (state.nowMin + 1) % 1440;
   if (state.mode === 'night' && !state.nightEnded && nightRemaining() === 0) endNight();
   if (state.mode === 'night' && liveState()) applyNightStageToDevice(false);
+  if (state.mode === 'perf' && liveState()) applyBoostToDevice(false);
   const changed = applyTimers();
   render();
   if (changed && state.openId && !sheetEl.hidden) openSheet(state.openId);
@@ -1012,6 +1013,7 @@ function setMode(mode) {
 
   render();
   if (mode === 'night') syncNightToDevice();
+  if (mode === 'perf') applyBoostToDevice(true);
 }
 
 // Ends the overnight session: every port is switched off and the plan shows
@@ -1081,9 +1083,24 @@ function restoreNormalOnDevice() {
   const ble = window.CuktechBLE;
   const live = liveState();
   lastNightApplied = null;
+  lastBoostApplied = null;
   if (!ble || !live) return;
   if (live.scene !== 1) ble.setScene(1);
   if (live.usbALowCurrent === true) ble.setUsbALowCurrent(false);
+}
+
+let lastBoostApplied = null;
+
+// Boost in the performance screen maps to the charger's MAX PORT scene
+// (PIID 5 = 3); switching it off returns the charger to AI AUTO (1).
+function applyBoostToDevice(force) {
+  const ble = window.CuktechBLE;
+  const live = liveState();
+  if (!ble || !live || state.mode !== 'perf') return;
+  const target = state.boost ? 3 : 1;
+  if (!force && lastBoostApplied === target) return;
+  lastBoostApplied = target;
+  if (live.scene !== target) ble.setScene(target);
 }
 
 function restartNight() {
@@ -1111,6 +1128,7 @@ els.boostSwitch.addEventListener('click', (e) => {
   e.preventDefault();
   state.boost = !state.boost;
   render();
+  if (state.mode === 'perf') applyBoostToDevice(true);
 });
 
 els.aiSwitch.addEventListener('click', (e) => {
@@ -1222,6 +1240,7 @@ document.getElementById('bleButton').addEventListener('click', openBleSheet);
 if (window.CuktechBLE) {
   window.CuktechBLE.onUpdate(() => {
     render();
+    if (state.mode === 'perf') applyBoostToDevice(false);
     if (!sheetEl.hidden && state.sheetKind === 'ble') updateBleSheet();
     else if (!sheetEl.hidden && state.sheetKind === 'port' && state.openId) openSheet(state.openId);
   });
