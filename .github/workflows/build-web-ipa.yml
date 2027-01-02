@@ -1,0 +1,66 @@
+name: Build CUKTECH Web iOS
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - "index.html"
+      - "styles.css"
+      - "app.js"
+      - "bluetooth.js"
+      - ".github/workflows/build-web-ipa.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build unsigned app
+        run: |
+          set -euo pipefail
+          xcodebuild -project ios/WebCuktech.xcodeproj \
+            -scheme CUKTECHWEB \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM=""
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP_PATH="build/Build/Products/Release-iphoneos/CUKTECHWEB.app"
+          test -d "$APP_PATH"
+          test -f "$APP_PATH/index.html"
+          test -f "$APP_PATH/app.js"
+          rm -rf Payload CUKTECHWEB-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          /usr/bin/zip -qry CUKTECHWEB-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CUKTECHWEB-unsigned-IPA
+          path: CUKTECHWEB-unsigned.ipa
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: success()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: web-v1.0-build${{ github.run_number }}
+          name: Cuktech Web v1.0-build${{ github.run_number }}
+          body: IPA bản web chưa ký — dùng AltStore hoặc Sideloadly trên máy tính ký bằng Apple ID rồi cài lên iPhone.
+          generate_release_notes: true
+          files: CUKTECHWEB-unsigned.ipa
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
