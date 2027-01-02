@@ -25,19 +25,19 @@
       <div class="header-top">
         <h1>CUKTECH 10 ULTRA</h1>
         <span class="badge-gan">120W GaN</span>
-        <span class="temp-pill">
+        <span class="temp-pill" id="tempPill">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
             <path d="M14 14.5V5a2 2 0 1 0-4 0v9.5a4 4 0 1 0 4 0z"/>
           </svg>
           <span id="tempValue">42°C</span>
         </span>
       </div>
-      <div class="header-sub">
-        <span class="status-dot"></span>
-        <span>Wi-Fi / BLE</span>
+      <button class="header-sub" id="bleButton" type="button" aria-label="Kết nối Bluetooth">
+        <span class="status-dot off" id="bleDot"></span>
+        <span id="bleLabel">Chưa kết nối BLE</span>
         <span class="dot-sep">•</span>
         <span>220V AC</span>
-      </div>
+      </button>
     </header>
 
     <div class="view view-overview" id="viewOverview">
@@ -271,6 +271,7 @@
   <div class="sheet-backdrop" id="sheetBackdrop" hidden></div>
   <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-label="Chi tiết cổng sạc"></div>
 
+  <script src="bluetooth.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

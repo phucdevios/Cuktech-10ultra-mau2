@@ -139,7 +139,7 @@ const MODES = {
   night: { scale: 0.35 },
 };
 
-const state = { mode: 'auto', openId: null, boost: true, ai: true, wakeMin: 6 * 60, nowMin: 19 * 60 + 20 };
+const state = { mode: 'auto', openId: null, sheetKind: null, boost: true, ai: true, wakeMin: 6 * 60, nowMin: 19 * 60 + 20 };
 
 const icons = {
   usbC: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="8" width="19" height="8" rx="4"/><path d="M7 12h10" stroke-linecap="round"/></svg>',
@@ -165,6 +165,10 @@ const stagesEl = document.getElementById('stages');
 
 const els = {
   statusTime: document.getElementById('statusTime'),
+  bleButton: document.getElementById('bleButton'),
+  bleDot: document.getElementById('bleDot'),
+  bleLabel: document.getElementById('bleLabel'),
+  tempPill: document.getElementById('tempPill'),
   loadPercent: document.getElementById('loadPercent'),
   totalWatts: document.getElementById('totalWatts'),
   powerBarFill: document.getElementById('powerBarFill'),
@@ -198,6 +202,24 @@ const els = {
 function formatClock(min) {
   const m = ((min % 1440) + 1440) % 1440;
   return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+}
+
+// Live telemetry from the charger replaces the simulated numbers as soon as
+// the MiOT session is authenticated.
+function liveState() {
+  const ble = window.CuktechBLE;
+  if (!ble || !ble.state || !ble.state.authenticated) return null;
+  return ble.state;
+}
+
+function updateBleHeader() {
+  const ble = window.CuktechBLE;
+  if (!ble) return;
+  const st = ble.state;
+  els.bleDot.className = 'status-dot' + (st.authenticated ? '' : st.connected ? ' warn' : ' off');
+  if (st.authenticated) els.bleLabel.textContent = (st.deviceName || 'CUKTECH 10 Ultra') + ' · Đã kết nối';
+  else if (st.connected) els.bleLabel.textContent = (st.deviceName || 'BLE') + ' · Chưa xác thực';
+  else els.bleLabel.textContent = 'Chưa kết nối BLE';
 }
 
 function timerAhead(at) {
@@ -335,10 +357,30 @@ function negotiate(p) {
 }
 
 function computeTotal() {
+  const live = liveState();
   let total = 0;
   let current = 0;
 
-  PORTS.forEach((p) => {
+  PORTS.forEach((p, i) => {
+    if (live) {
+      const portIndex = i + 1;
+      const reading = live.readings[portIndex] || null;
+      const proto = live.protocols[portIndex] || null;
+      const maskKnown = live.mask !== null && live.mask !== undefined;
+      if (maskKnown) p.on = Boolean((live.mask >>> i) & 1);
+      p.detecting = false;
+      p.proto = proto && proto.code ? proto.label : 'Chưa nhận diện';
+      p.protoKey = proto && proto.code ? proto.key : 'scan';
+      p.deviceName = DEVICE_CATALOG[p.deviceIdx].name;
+      p.matched = true;
+      p.vNow = reading ? reading.volts : 0;
+      p.a = reading && p.on ? reading.amps : 0;
+      p.w = reading && p.on ? reading.watts : 0;
+      total += p.w;
+      current += p.a;
+      return;
+    }
+
     const n = negotiate(p);
     p.proto = n.proto;
     p.protoKey = n.protoKey;
@@ -487,6 +529,8 @@ function render() {
 
   els.tempValue.textContent = temp + '°C';
   els.statusTime.textContent = formatClock(state.nowMin);
+  els.tempPill.hidden = Boolean(liveState());
+  updateBleHeader();
 
   // Performance view
   els.perfTotal.textContent = total.toFixed(1);
@@ -578,6 +622,13 @@ function togglePort(id, on) {
   const p = PORTS.find((port) => port.id === id);
   if (!p) return;
 
+  const live = liveState();
+  if (live) {
+    const index = PORTS.indexOf(p) + 1;
+    window.CuktechBLE.setPort(index, on);
+    return;
+  }
+
   if (on && !p.on) {
     p.on = true;
     detect(id);
@@ -625,6 +676,7 @@ function openSheet(id) {
   const p = PORTS.find((port) => port.id === id);
   if (!p) return;
   state.openId = id;
+  state.sheetKind = 'port';
 
   const charger = CHARGER[p.id];
   const live = p.on && !p.detecting;
@@ -709,21 +761,30 @@ function setTimer(id, kind, at) {
 // minutes ahead actually fires while the demo is open.
 function applyTimers() {
   let changed = false;
+  const live = Boolean(liveState());
   PORTS.forEach((p) => {
     if (p.timerOff !== null && p.timerOff === state.nowMin) {
       p.timerOff = null;
       if (p.on) {
-        clearTimeout(detectTimers.get(p.id));
-        p.detecting = false;
-        p.on = false;
+        if (live) {
+          togglePort(p.id, false);
+        } else {
+          clearTimeout(detectTimers.get(p.id));
+          p.detecting = false;
+          p.on = false;
+        }
         changed = true;
       }
     }
     if (p.timerOn !== null && p.timerOn === state.nowMin) {
       p.timerOn = null;
       if (!p.on) {
-        p.on = true;
-        detect(p.id);
+        if (live) {
+          togglePort(p.id, true);
+        } else {
+          p.on = true;
+          detect(p.id);
+        }
         changed = true;
       }
     }
@@ -740,8 +801,99 @@ setInterval(() => {
 
 function closeSheet() {
   state.openId = null;
+  state.sheetKind = null;
   sheetEl.hidden = true;
   backdropEl.hidden = true;
+}
+
+function openBleSheet() {
+  const ble = window.CuktechBLE;
+  state.openId = null;
+  state.sheetKind = 'ble';
+
+  sheetEl.innerHTML = `
+    <div class="sheet-head">
+      <div>
+        <div class="eyebrow">KẾT NỐI BLUETOOTH</div>
+        <div class="sheet-title">CUKTECH 10 Ultra</div>
+      </div>
+      <button class="sheet-close" type="button" aria-label="Đóng">✕</button>
+    </div>
+    <div class="ble-status-line">
+      <span class="status-dot off" id="sheetBleDot"></span>
+      <span id="sheetBleStatus">Chưa kết nối</span>
+    </div>
+    <label class="ble-field">
+      <span class="eyebrow">MÃ TOKEN MIOT (24 KÝ TỰ HEX)</span>
+      <input class="ble-input" id="bleTokenInput" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Dán mã token 24 ký tự">
+    </label>
+    <button class="sheet-action" id="bleScanBtn" type="button">QUÉT THIẾT BỊ CUKTECH</button>
+    <button class="ble-link" id="bleScanAnyBtn" type="button">Không thấy củ sạc? Chọn thiết bị khác</button>
+    <button class="sheet-action secondary" id="bleDisconnectBtn" type="button" hidden>NGẮT KẾT NỐI</button>
+    <dl class="sheet-rows">
+      <div><dt>Thiết bị</dt><dd id="bleDeviceRow">—</dd></div>
+      <div><dt>Firmware</dt><dd id="bleFirmwareRow">—</dd></div>
+      <div><dt>Xác thực MiOT</dt><dd id="bleAuthRow">Chưa xác thực</dd></div>
+      <div><dt>Chế độ hiển thị</dt><dd id="bleModeRow">Mô phỏng</dd></div>
+    </dl>
+    <p class="ble-note">Tắt hẳn Mi Home / Xiaomi Home trước khi ghép — củ sạc chỉ nhận một kết nối Bluetooth. Token chỉ lưu trên máy này.</p>
+    <p class="ble-note warn" id="bleUnsupported" hidden>Trình duyệt này không hỗ trợ Web Bluetooth (cần Chrome/Edge trên Android hoặc máy tính). App vẫn chạy ở chế độ mô phỏng.</p>
+  `;
+
+  sheetEl.hidden = false;
+  backdropEl.hidden = false;
+
+  sheetEl.querySelector('.sheet-close').addEventListener('click', closeSheet);
+
+  const tokenInput = document.getElementById('bleTokenInput');
+  tokenInput.value = ble ? ble.state.tokenHex : '';
+  tokenInput.addEventListener('change', () => {
+    if (!ble) return;
+    ble.setToken(tokenInput.value);
+    tokenInput.value = ble.state.tokenHex;
+  });
+  tokenInput.addEventListener('blur', () => {
+    if (!ble) return;
+    ble.setToken(tokenInput.value);
+    tokenInput.value = ble.state.tokenHex;
+  });
+
+  document.getElementById('bleScanBtn').addEventListener('click', () => {
+    if (ble) ble.connect(false);
+  });
+  document.getElementById('bleScanAnyBtn').addEventListener('click', () => {
+    if (ble) ble.connect(true);
+  });
+  document.getElementById('bleDisconnectBtn').addEventListener('click', () => {
+    if (ble) ble.disconnect();
+  });
+
+  updateBleSheet();
+}
+
+function updateBleSheet() {
+  const ble = window.CuktechBLE;
+  if (!ble || state.sheetKind !== 'ble' || sheetEl.hidden) return;
+  const st = ble.state;
+  const dot = document.getElementById('sheetBleDot');
+  if (dot) dot.className = 'status-dot' + (st.authenticated ? '' : st.connected ? ' warn' : ' off');
+  const setText = (id, text) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  };
+  setText('sheetBleStatus', st.status);
+  setText('bleDeviceRow', st.deviceName || '—');
+  setText('bleFirmwareRow', st.firmware || '—');
+  setText('bleAuthRow', st.authenticated ? 'Đã xác thực' : 'Chưa xác thực');
+  setText('bleModeRow', liveState() ? 'Trực tiếp từ củ sạc' : 'Mô phỏng');
+  const scan = document.getElementById('bleScanBtn');
+  const scanAny = document.getElementById('bleScanAnyBtn');
+  const disc = document.getElementById('bleDisconnectBtn');
+  if (scan) scan.hidden = st.connected;
+  if (scanAny) scanAny.hidden = st.connected;
+  if (disc) disc.hidden = !st.connected;
+  const note = document.getElementById('bleUnsupported');
+  if (note) note.hidden = Boolean(st.supported);
 }
 
 function setMode(mode) {
@@ -789,8 +941,12 @@ document.addEventListener('keydown', (e) => {
 // Keeps ports, schedules and the running clock between visits, so a schedule
 // set before leaving the app still fires afterwards.
 const STORAGE_KEY = 'cuktech-10ultra-state-v1';
+let lastSaveAt = 0;
 
-function saveState() {
+function saveState(force) {
+  const now = Date.now();
+  if (!force && now - lastSaveAt < 400) return;
+  lastSaveAt = now;
   const data = {
     savedAt: Date.now(),
     nowMin: state.nowMin,
@@ -852,10 +1008,20 @@ function restoreState() {
   }
 }
 
-window.addEventListener('pagehide', saveState);
+window.addEventListener('pagehide', () => saveState(true));
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) saveState();
+  if (document.hidden) saveState(true);
 });
+
+document.getElementById('bleButton').addEventListener('click', openBleSheet);
+
+if (window.CuktechBLE) {
+  window.CuktechBLE.onUpdate(() => {
+    render();
+    if (!sheetEl.hidden && state.sheetKind === 'ble') updateBleSheet();
+    else if (!sheetEl.hidden && state.sheetKind === 'port' && state.openId) openSheet(state.openId);
+  });
+}
 
 buildPorts();
 buildBars();
