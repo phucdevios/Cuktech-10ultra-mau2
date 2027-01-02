@@ -1,5 +1,7 @@
 import SwiftUI
 import Combine
+import UIKit
+import UserNotifications
 
 // MARK: - Bảng màu giống app web
 
@@ -236,9 +238,100 @@ private final class WebAppModel: ObservableObject {
     @Published var wakeMinutes = 6 * 60
     @Published var nowMinutes = webClockMinutes()
     @Published var nightEnded = false
+    @Published var sceneChoice: UInt8 = 1
+    @Published var notificationsEnabled = false
+    @Published var showHistory = false
+    @Published var history: [Double] = WebAppModel.loadHistory()
+    @Published var toastText: String?
 
     private var lastNightApplied: Int?
     private var lastPerfApplied: Int?
+    private var lastStageLogged: Int?
+    private var historyWrites = 0
+    private var toastTask: Task<Void, Never>?
+    var logEntries: [String] = []
+
+    static func loadHistory() -> [Double] {
+        let raw = UserDefaults.standard.array(forKey: "cuktech.power.history") as? [Double] ?? []
+        return Array(raw.suffix(360))
+    }
+
+    func recordHistory(_ value: Double) {
+        history.append((value * 10).rounded() / 10)
+        if history.count > 360 { history.removeFirst(history.count - 360) }
+        historyWrites = (historyWrites + 1) % 10
+        if historyWrites == 0 {
+            UserDefaults.standard.set(history, forKey: "cuktech.power.history")
+        }
+    }
+
+    func logLine(_ text: String) {
+        let comps = Calendar.current.dateComponents([.hour, .minute], from: Date())
+        let stamp = String(format: "%02d:%02d", comps.hour ?? 0, comps.minute ?? 0)
+        logEntries.append("[\(stamp)] \(text)")
+        if logEntries.count > 300 { logEntries.removeFirst(logEntries.count - 300) }
+    }
+
+    func showToast(_ text: String) {
+        toastText = text
+        toastTask?.cancel()
+        toastTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 3_500_000_000)
+            if !Task.isCancelled { toastText = nil }
+        }
+    }
+
+    func notifyEvent(_ title: String, _ body: String) {
+        showToast("\(title): \(body)")
+        logLine("\(title): \(body)")
+        guard notificationsEnabled else { return }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request)
+    }
+
+    func requestNotificationPermission() {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+    }
+
+    func buildLogText(_ ble: BLEManager) -> String {
+        var lines: [String] = []
+        lines.append("CUKTECH 10 ULTRA — log chẩn đoán")
+        lines.append("Thời điểm xuất: \(ISO8601DateFormatter().string(from: Date()))")
+        lines.append("Thiết bị: iPhone · iOS \(UIDevice.current.systemVersion)")
+        lines.append("Chế độ: \(mode.rawValue) · giờ thức \(webClockText(wakeMinutes)) · thông báo \(notificationsEnabled ? "bật" : "tắt")")
+        lines.append("--- BLE ---")
+        lines.append("Trạng thái: \(ble.status)")
+        lines.append("Thiết bị: \(ble.connectedName ?? "—")")
+        lines.append("Firmware: \(ble.firmwareVersion)")
+        lines.append("Xác thực MiOT: \(ble.isAuthenticated ? "có" : "không")")
+        lines.append("Chế độ sạc (PIID 5): \(ble.selectedScene.map { String($0) } ?? "—")")
+        lines.append("Nhỏ giọt cổng A: \(ble.usbALowCurrent.map { $0 ? "bật" : "tắt" } ?? "—")")
+        lines.append("Tắt màn hình (PIID 6): \(ble.screenTimeout.map { String($0) } ?? "—")")
+        lines.append("Tắt khi rảnh: \(ble.screenOffIdle.map { $0 ? "bật" : "tắt" } ?? "—")")
+        lines.append("Khóa xoay: \(ble.screenDirLock.map { $0 ? "bật" : "tắt" } ?? "—")")
+        lines.append("Mask cổng: \(ble.portMask.map { String($0) } ?? "—")")
+        for port in 1...4 {
+            let name = port == 4 ? "A" : "C\(port)"
+            if let reading = ble.portReadings[port] {
+                let proto = ble.portProtocols[port]?.label ?? "—"
+                lines.append("Cổng \(name): \(String(format: "%.1f", reading.watts))W \(String(format: "%.1f", reading.voltageVolts))V \(String(format: "%.2f", reading.currentAmps))A · giao thức \(proto) · hẹn tắt \(ble.portCountdowns[port] ?? 0)p")
+            } else {
+                lines.append("Cổng \(name): chưa có số đo")
+            }
+        }
+        lines.append("--- Lịch sử công suất (\(history.count) mẫu) ---")
+        if let maxValue = history.max(), !history.isEmpty {
+            let avg = history.reduce(0, +) / Double(history.count)
+            lines.append("Cao nhất \(String(format: "%.1f", maxValue))W · trung bình \(String(format: "%.1f", avg))W · gần nhất \(String(format: "%.1f", history.last ?? 0))W")
+        }
+        lines.append("--- Nhật ký ---")
+        lines.append(contentsOf: logEntries)
+        return lines.joined(separator: "\n")
+    }
 
     static func makePorts() -> [WebPortState] {
         [
@@ -434,6 +527,7 @@ private final class WebAppModel: ObservableObject {
                 } else if ports[index].on {
                     ports[index].on = false
                 }
+                notifyEvent("Hẹn giờ", "Đã tắt cổng \(ports[index].name)")
             }
             if let on = ports[index].timerOn, on == now {
                 ports[index].timerOn = nil
@@ -443,11 +537,27 @@ private final class WebAppModel: ObservableObject {
                 } else if !ports[index].on {
                     ports[index].on = true
                 }
+                notifyEvent("Hẹn giờ", "Đã bật cổng \(ports[index].name)")
             }
+        }
+
+        if live { recordHistory(ble.totalWatts) }
+
+        if mode == .night {
+            let stage = stageIndex()
+            if lastStageLogged != stage {
+                if let previous = lastStageLogged, previous != stage, !nightEnded {
+                    notifyEvent("Qua đêm", "Chuyển sang giai đoạn \(stageName(stage))")
+                }
+                lastStageLogged = stage
+            }
+        } else {
+            lastStageLogged = nil
         }
 
         if mode == .night && !nightEnded && remaining() == 0 {
             nightEnded = true
+            notifyEvent("Qua đêm", "Đã ngắt sạc lúc \(webClockText(wakeMinutes))")
             if live {
                 Task { @MainActor in await endNightOnDevice(ble) }
             } else {
@@ -675,6 +785,55 @@ private struct PowerChart: View {
     }
 }
 
+private struct HistoryChart: View {
+    let values: [Double]
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = max(1, geo.size.width)
+            let height = max(1, geo.size.height)
+            if values.count < 2 {
+                Text("Chưa có lịch sử công suất — kết nối củ sạc để bắt đầu ghi")
+                    .font(.system(size: 11))
+                    .foregroundStyle(WP.dim)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                let peak = max(120, values.max() ?? 120)
+                let points: [CGPoint] = values.enumerated().map { index, value in
+                    let t = Double(index) / Double(values.count - 1)
+                    let ratio = max(0, value) / peak
+                    return CGPoint(x: 4 + t * (width - 8), y: height - 8 - ratio * (height - 16))
+                }
+                ZStack {
+                    linePath(points, close: true)
+                        .fill(LinearGradient(colors: [WP.cyan.opacity(0.32), WP.cyan.opacity(0)], startPoint: .top, endPoint: .bottom))
+                    linePath(points, close: false)
+                        .stroke(LinearGradient(colors: [WP.cyan, WP.orange], startPoint: .leading, endPoint: .trailing),
+                                style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                    if let last = points.last {
+                        Circle().fill(WP.amber).frame(width: 7, height: 7).position(last)
+                    }
+                }
+            }
+        }
+    }
+
+    private func linePath(_ points: [CGPoint], close: Bool) -> Path {
+        var path = Path()
+        guard let first = points.first else { return path }
+        path.move(to: first)
+        for point in points.dropFirst() {
+            path.addLine(to: point)
+        }
+        if close, let last = points.last {
+            path.addLine(to: CGPoint(x: last.x, y: 0))
+            path.addLine(to: CGPoint(x: first.x, y: 0))
+            path.closeSubpath()
+        }
+        return path
+    }
+}
+
 private struct AllocRow: View {
     let name: String
     let w: Double
@@ -740,6 +899,7 @@ struct WebRootView: View {
     @StateObject private var model = WebAppModel()
     @State private var detailPort: Int?
     @State private var showBluetooth = false
+    @State private var showSettings = false
     private let ticker = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -762,9 +922,30 @@ struct WebRootView: View {
             .padding(.horizontal, 14)
             .padding(.top, 4)
             .padding(.bottom, 6)
+
+            if let toast = model.toastText {
+                VStack {
+                    Spacer()
+                    Text(toast)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color(red: 0.812, green: 0.933, blue: 0.969))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(Color(red: 0.059, green: 0.165, blue: 0.200)))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(red: 0.106, green: 0.290, blue: 0.345), lineWidth: 1))
+                        .padding(.horizontal, 24)
+                        .padding(.bottom, 74)
+                }
+                .allowsHitTesting(false)
+            }
         }
         .preferredColorScheme(.dark)
         .onReceive(ticker) { _ in model.heartbeat(ble) }
+        .onChange(of: ble.status) { value in model.logLine("BLE: \(value)") }
+        .onChange(of: ble.isAuthenticated) { value in
+            if value { model.notifyEvent("Bluetooth", "Đã xác thực CUKTECH — đang đọc số đo trực tiếp") }
+        }
         .sheet(item: Binding(get: { detailPort.map { PortTarget(id: $0) } }, set: { detailPort = $0?.id })) { target in
             PortDetailSheet(model: model, ble: ble, port: target.id)
                 .presentationDetents([.large])
@@ -772,6 +953,11 @@ struct WebRootView: View {
         }
         .sheet(isPresented: $showBluetooth) {
             WebBluetoothSheet(ble: ble, model: model)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showSettings) {
+            SettingsSheet(model: model, ble: ble)
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
         }
@@ -807,23 +993,34 @@ struct WebRootView: View {
                 .background(Capsule().fill(Color(red: 0.047, green: 0.082, blue: 0.102)))
                 .overlay(Capsule().stroke(WP.panelBorder, lineWidth: 1))
             }
-            Button { showBluetooth = true } label: {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(ble.isAuthenticated ? WP.green : (ble.connectedName != nil ? WP.amber : Color(red: 0.357, green: 0.435, blue: 0.482)))
-                        .frame(width: 7, height: 7)
-                    Text(ble.isAuthenticated || ble.connectedName != nil
-                         ? (ble.connectedName ?? "CUKTECH 10 Ultra") + " · Đã kết nối"
-                         : "Chưa kết nối BLE")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(WP.muted)
-                    Text("• 220V AC")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(WP.muted.opacity(0.7))
-                    Spacer(minLength: 0)
+            HStack(spacing: 8) {
+                Button { showBluetooth = true } label: {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(ble.isAuthenticated ? WP.green : (ble.connectedName != nil ? WP.amber : Color(red: 0.357, green: 0.435, blue: 0.482)))
+                            .frame(width: 7, height: 7)
+                        Text(ble.isAuthenticated || ble.connectedName != nil
+                             ? (ble.connectedName ?? "CUKTECH 10 Ultra") + " · Đã kết nối"
+                             : "Chưa kết nối BLE")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(WP.muted)
+                        Text("• 220V AC")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(WP.muted.opacity(0.7))
+                        Spacer(minLength: 0)
+                    }
                 }
+                .buttonStyle(.plain)
+                Button { showSettings = true } label: {
+                    Image(systemName: "gearshape.fill")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Color(red: 0.561, green: 0.902, blue: 0.949))
+                        .frame(width: 26, height: 26)
+                        .background(RoundedRectangle(cornerRadius: 9).fill(WP.inner))
+                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(WP.panelBorder, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
     }
 
@@ -1143,17 +1340,20 @@ private struct PerfView: View {
                 HStack {
                     WebEyebrow(text: "ĐƯỜNG CONG CÔNG SUẤT")
                     Spacer()
-                    Text("60 giây")
-                        .font(.system(size: 10))
-                        .foregroundStyle(WP.dim)
+                    HStack(spacing: 4) {
+                        chartTab("60 giây", active: !model.showHistory) { model.showHistory = false }
+                        chartTab("Lịch sử", active: model.showHistory) { model.showHistory = true }
+                    }
                 }
-                if live {
-                    PowerChart(pct: pct)
-                } else {
+                if !live {
                     Text("Chưa kết nối củ sạc — chưa có đường cong công suất")
                         .font(.system(size: 11))
                         .foregroundStyle(WP.dim)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if model.showHistory {
+                    HistoryChart(values: model.history)
+                } else {
+                    PowerChart(pct: pct)
                 }
             }
             .webPanel()
@@ -1168,6 +1368,12 @@ private struct PerfView: View {
                         .foregroundStyle(WP.dim)
                         .lineLimit(1)
                 }
+                HStack(spacing: 5) {
+                    sceneChip(1, "AI AUTO")
+                    sceneChip(2, "APPLE FOCUS")
+                    sceneChip(3, "MAX PORT")
+                    sceneChip(4, "BALANCED")
+                }
                 VStack(spacing: 8) {
                     ForEach(ports) { port in
                         AllocRow(name: port.name, w: port.w, maxW: port.max, tint: port.tint, on: port.on)
@@ -1178,6 +1384,44 @@ private struct PerfView: View {
             .webPanel()
             .frame(maxHeight: .infinity)
         }
+    }
+
+    private func chartTab(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 9.5, weight: .bold))
+                .foregroundStyle(active ? Color(red: 0.561, green: 0.902, blue: 0.949) : WP.muted)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(active ? Color(red: 0.059, green: 0.165, blue: 0.200) : WP.inner))
+                .overlay(Capsule().stroke(active ? Color(red: 0.106, green: 0.290, blue: 0.345) : WP.panelBorder, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func sceneChip(_ id: UInt8, _ title: String) -> some View {
+        let current: UInt8 = ble.isAuthenticated ? (ble.selectedScene ?? model.sceneChoice) : model.sceneChoice
+        let active = current == id
+        return Button {
+            model.sceneChoice = id
+            if ble.isAuthenticated {
+                Task { @MainActor in _ = await ble.setScene(id) }
+            }
+            model.logLine("Cài đặt scene → \(title)")
+        } label: {
+            Text(title)
+                .font(.system(size: 8.5, weight: .bold))
+                .foregroundStyle(active ? Color(red: 0.561, green: 0.902, blue: 0.949) : WP.muted)
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 5)
+                .background(RoundedRectangle(cornerRadius: 8).fill(active ? Color(red: 0.059, green: 0.165, blue: 0.200) : WP.inner))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(active ? Color(red: 0.106, green: 0.290, blue: 0.345) : WP.panelBorder, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .disabled(!ble.isAuthenticated)
+        .opacity(ble.isAuthenticated ? 1 : 0.5)
     }
 
     private var liveSceneName: String {
@@ -1455,7 +1699,7 @@ private struct PortDetailSheet: View {
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     WebEyebrow(text: "HẸN GIỜ BẬT / TẮT")
-                    timerRow(title: "Tắt cổng lúc", value: state.timerOff, onChange: { model.ports[port - 1].timerOff = $0 })
+                    timerRow(title: "Tắt cổng lúc", value: state.timerOff, onChange: { setOffTimer($0) })
                     timerRow(title: "Bật cổng lúc", value: state.timerOn, onChange: { model.ports[port - 1].timerOn = $0 })
                 }
                 VStack(alignment: .leading, spacing: 6) {
@@ -1484,6 +1728,18 @@ private struct PortDetailSheet: View {
         }
         .background(WP.bg.ignoresSafeArea())
         .preferredColorScheme(.dark)
+    }
+
+    private func setOffTimer(_ value: Int?) {
+        model.ports[port - 1].timerOff = value
+        guard ble.isAuthenticated else { return }
+        if let value {
+            let delta = ((value - webClockMinutes()) % 1440 + 1440) % 1440
+            let minutes = max(1, min(1440, delta == 0 ? 1440 : delta))
+            Task { @MainActor in _ = await ble.setPortCountdown(port, minutes: minutes) }
+        } else {
+            Task { @MainActor in _ = await ble.setPortCountdown(port, minutes: 0) }
+        }
     }
 
     private func infoRow<Content: View>(_ title: String, @ViewBuilder value: () -> Content) -> some View {
@@ -1674,6 +1930,15 @@ private struct WebBluetoothSheet: View {
                     .buttonStyle(.plain)
                 }
 
+                ShareLink(item: model.buildLogText(ble)) {
+                    Text("TẢI LOG CHẨN ĐOÁN (.txt)")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Color(red: 0.561, green: 0.902, blue: 0.949))
+                        .underline()
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 4)
+                }
+
                 VStack(spacing: 0) {
                     row("Thiết bị", ble.connectedName ?? "—")
                     row("Firmware", ble.firmwareVersion)
@@ -1802,6 +2067,168 @@ private struct XiaomiLoginSheet: View {
         .onDisappear {
             client.cancel()
             client.onToken = nil
+        }
+    }
+}
+
+
+
+// MARK: - Cài đặt củ sạc
+
+private struct SettingsSheet: View {
+    @ObservedObject var model: WebAppModel
+    @ObservedObject var ble: BLEManager
+    @Environment(\.dismiss) private var dismiss
+
+    private let scenes: [(UInt8, String, String)] = [
+        (1, "AI AUTO", "Tự động chia dòng"),
+        (2, "APPLE FOCUS", "Ưu tiên Apple"),
+        (3, "MAX PORT (ĐƠN)", "Dồn công suất 1 cổng"),
+        (4, "BALANCED (ĐÔI)", "Cân bằng đa thiết bị")
+    ]
+    private let timeouts: [(UInt8, String)] = [
+        (5, "1 phút"), (1, "5 phút"), (2, "10 phút"), (3, "30 phút"), (4, "Luôn bật")
+    ]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        WebEyebrow(text: "CÀI ĐẶT CỦ SẠC")
+                        Text("Chế độ sạc & màn hình")
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundStyle(WP.text)
+                    }
+                    Spacer()
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(WP.muted)
+                            .frame(width: 30, height: 30)
+                            .background(Circle().fill(WP.inner))
+                            .overlay(Circle().stroke(WP.panelBorder, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    WebEyebrow(text: "CHẾ ĐỘ SẠC (4 CHẾ ĐỘ)")
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                        ForEach(scenes, id: \.0) { scene in
+                            let active = currentScene == scene.0
+                            Button { chooseScene(scene.0, scene.1) } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(scene.1)
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundStyle(active ? Color(red: 0.561, green: 0.902, blue: 0.949) : WP.text)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.75)
+                                    Text(scene.2)
+                                        .font(.system(size: 9.5))
+                                        .foregroundStyle(WP.muted)
+                                        .lineLimit(1)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.vertical, 8)
+                                .padding(.horizontal, 10)
+                                .background(RoundedRectangle(cornerRadius: 10).fill(active ? Color(red: 0.059, green: 0.165, blue: 0.200) : WP.inner))
+                                .overlay(RoundedRectangle(cornerRadius: 10).stroke(active ? Color(red: 0.106, green: 0.290, blue: 0.345) : WP.panelBorder, lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    WebEyebrow(text: "TỰ TẮT MÀN HÌNH")
+                    HStack(spacing: 6) {
+                        ForEach(timeouts, id: \.0) { item in
+                            let active = ble.screenTimeout == item.0
+                            Button { chooseTimeout(item.0) } label: {
+                                Text(item.1)
+                                    .font(.system(size: 10.5, weight: .bold))
+                                    .foregroundStyle(active ? Color(red: 0.561, green: 0.902, blue: 0.949) : WP.muted)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.7)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 6)
+                                    .background(Capsule().fill(active ? Color(red: 0.059, green: 0.165, blue: 0.200) : WP.inner))
+                                    .overlay(Capsule().stroke(active ? Color(red: 0.106, green: 0.290, blue: 0.345) : WP.panelBorder, lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 10) {
+                    WebEyebrow(text: "CÔNG TẮC KHÁC")
+                    switchRow("Tắt khi rảnh", isOn: ble.screenOffIdle ?? false) {
+                        guard ble.isAuthenticated else { return }
+                        let target = !(ble.screenOffIdle ?? false)
+                        Task { @MainActor in _ = await ble.setBool(0x13, value: target) }
+                        model.logLine("Cài đặt tắt khi rảnh → \(target)")
+                    }
+                    switchRow("Khóa xoay màn hình", isOn: ble.screenDirLock ?? false) {
+                        guard ble.isAuthenticated else { return }
+                        let target = !(ble.screenDirLock ?? false)
+                        Task { @MainActor in _ = await ble.setBool(0x14, value: target) }
+                        model.logLine("Cài đặt khóa xoay → \(target)")
+                    }
+                    switchRow("Sạc nhỏ giọt cổng A", isOn: ble.usbALowCurrent ?? false) {
+                        guard ble.isAuthenticated else { return }
+                        let target = !(ble.usbALowCurrent ?? false)
+                        Task { @MainActor in _ = await ble.setBool(0x0F, value: target) }
+                        model.logLine("Cài đặt nhỏ giọt A → \(target)")
+                    }
+                    switchRow("Thông báo khi tới giờ / đổi giai đoạn", isOn: model.notificationsEnabled) {
+                        model.notificationsEnabled.toggle()
+                        if model.notificationsEnabled { model.requestNotificationPermission() }
+                        model.logLine("Thông báo → \(model.notificationsEnabled ? "bật" : "tắt")")
+                    }
+                }
+
+                if !ble.isAuthenticated {
+                    Text("Cần kết nối Bluetooth và xác thực MiOT để đọc/ghi cài đặt xuống củ sạc; chưa kết nối thì các nút chỉ đổi trên giao diện.")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(WP.dim)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(18)
+        }
+        .background(WP.bg.ignoresSafeArea())
+        .preferredColorScheme(.dark)
+    }
+
+    private var currentScene: UInt8 {
+        ble.isAuthenticated ? (ble.selectedScene ?? model.sceneChoice) : model.sceneChoice
+    }
+
+    private func chooseScene(_ id: UInt8, _ title: String) {
+        model.sceneChoice = id
+        if ble.isAuthenticated {
+            Task { @MainActor in _ = await ble.setScene(id) }
+        }
+        model.logLine("Chọn chế độ sạc → \(title)")
+    }
+
+    private func chooseTimeout(_ id: UInt8) {
+        if ble.isAuthenticated {
+            Task { @MainActor in _ = await ble.setScreenTimeout(id) }
+        }
+        model.logLine("Tự tắt màn hình → mã \(id)")
+    }
+
+    private func switchRow(_ title: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+        HStack {
+            Text(title)
+                .font(.system(size: 12))
+                .foregroundStyle(WP.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            Spacer()
+            WebSwitch(isOn: isOn, tint: WP.cyan, action: action)
         }
     }
 }
