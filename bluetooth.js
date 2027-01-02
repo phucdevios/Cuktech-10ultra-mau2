@@ -32,6 +32,8 @@
     protocols: {},
     mask: null,
     countdowns: {},
+    scene: null,
+    usbALowCurrent: null,
     tokenHex: '',
   };
 
@@ -282,6 +284,8 @@
     state.protocols = {};
     state.mask = null;
     state.countdowns = {};
+    state.scene = null;
+    state.usbALowCurrent = null;
   }
 
   const queues = new Map();
@@ -428,6 +432,10 @@
       state.protocols[piid === 17 ? 2 : 4] = protoInfo((value >>> 8) & 0xff, value & 0xff);
     } else if (piid >= 9 && piid <= 12) {
       state.countdowns[piid - 8] = value & 0xffff;
+    } else if (piid === 5) {
+      state.scene = value & 0xff;
+    } else if (piid === 0x0f) {
+      state.usbALowCurrent = value !== 0;
     }
   }
 
@@ -635,6 +643,26 @@
     if (!(await setProperty(piid, clamped, 3, 2))) return false;
     if (!(await verifyValue(piid, clamped))) return false;
     state.countdowns[portIndex] = clamped;
+    emit();
+    return true;
+  }
+
+  async function setScene(scene) {
+    if (!state.authenticated) return false;
+    const value = Math.max(1, Math.min(4, Math.round(scene)));
+    if (!(await setProperty(5, value))) return false;
+    if (!(await verifyValue(5, value))) return false;
+    state.scene = value;
+    emit();
+    return true;
+  }
+
+  async function setUsbALowCurrent(enabled) {
+    if (!state.authenticated) return false;
+    const raw = enabled ? 1 : 0;
+    if (!(await setProperty(0x0f, raw))) return false;
+    if (!(await verifyValue(0x0f, raw))) return false;
+    state.usbALowCurrent = Boolean(enabled);
     emit();
     return true;
   }
@@ -967,6 +995,8 @@
     disconnect,
     setPort,
     setCountdown,
+    setScene,
+    setUsbALowCurrent,
     setToken,
     fromHex,
     onUpdate(fn) {

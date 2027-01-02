@@ -631,10 +631,16 @@ function render() {
       const cd = live.countdowns[i + 1];
       return p.on && cd ? `${p.id} ${cd}p` : null;
     }).filter(Boolean);
+    const info = [];
+    if (live.scene !== null && live.scene !== undefined) info.push(`chế độ ${sceneLabel(live.scene)}`);
+    if (live.usbALowCurrent !== null && live.usbALowCurrent !== undefined) {
+      info.push(`nhỏ giọt A ${live.usbALowCurrent ? 'bật' : 'tắt'}`);
+    }
+    if (parts.length) info.push(`hẹn tắt ${parts.join(' · ')}`);
     els.nightDeviceNote.hidden = false;
-    els.nightDeviceNote.textContent = parts.length
-      ? `Củ sạc hẹn tắt: ${parts.join(' · ')}`
-      : 'Củ sạc chưa có hẹn tắt — chỉnh giờ thức dậy để đồng bộ';
+    els.nightDeviceNote.textContent = info.length
+      ? `Củ sạc: ${info.join(' · ')}`
+      : 'Củ sạc chưa có thiết lập qua đêm — chỉnh giờ thức dậy để đồng bộ';
   } else {
     els.nightDeviceNote.hidden = true;
     els.nightDeviceNote.textContent = '';
@@ -870,6 +876,7 @@ function applyTimers() {
 setInterval(() => {
   state.nowMin = (state.nowMin + 1) % 1440;
   if (state.mode === 'night' && !state.nightEnded && nightRemaining() === 0) endNight();
+  if (state.mode === 'night' && liveState()) applyNightStageToDevice(false);
   const changed = applyTimers();
   render();
   if (changed && state.openId && !sheetEl.hidden) openSheet(state.openId);
@@ -981,6 +988,14 @@ function setMode(mode) {
   viewNight.hidden = mode !== 'night';
   document.querySelectorAll('.mode').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
 
+  // Entering the overnight screen sends its stage settings again; leaving it
+  // puts the charger back on normal settings.
+  if (mode === 'night') {
+    lastNightApplied = null;
+  } else {
+    restoreNormalOnDevice();
+  }
+
   // Entering the overnight screen starts a fresh session if last night's
   // session already ended and the new wake-up time is still ahead.
   if (mode === 'night' && state.nightEnded && nightRemaining() > 0) {
@@ -1017,6 +1032,7 @@ function endNight() {
       p.on = false;
     }
   });
+  applyNightStageToDevice(true);
   render();
 }
 
@@ -1029,6 +1045,45 @@ function syncNightToDevice() {
   PORTS.forEach((p, i) => {
     if (p.on) ble.setCountdown(i + 1, remaining);
   });
+  applyNightStageToDevice(true);
+}
+
+let lastNightApplied = null;
+
+function sceneLabel(value) {
+  if (value === 1) return 'AI AUTO';
+  if (value === 2) return 'APPLE FOCUS';
+  if (value === 3) return 'MAX PORT';
+  if (value === 4) return 'BALANCED';
+  return '—';
+}
+
+// Sends the real charger the settings that lower the load for the current
+// overnight stage: PIID 5 selects the charging scene (AI AUTO for bulk,
+// BALANCED for hold and trickle) and PIID 0x0F switches on the port-A
+// low-current trickle during the trickle stage.
+function applyNightStageToDevice(force) {
+  const ble = window.CuktechBLE;
+  const live = liveState();
+  if (!ble || !live || state.mode !== 'night') return;
+  const stage = nightStage();
+  const token = state.ai ? stage.index : 'plain';
+  if (!force && lastNightApplied === token) return;
+  lastNightApplied = token;
+  const targetScene = !state.ai || stage.index === 0 || stage.index === 3 ? 1 : 4;
+  const targetLow = state.ai && stage.index === 2;
+  if (live.scene !== targetScene) ble.setScene(targetScene);
+  if (live.usbALowCurrent !== targetLow) ble.setUsbALowCurrent(targetLow);
+}
+
+// Puts the charger back on its normal settings when leaving the overnight screen.
+function restoreNormalOnDevice() {
+  const ble = window.CuktechBLE;
+  const live = liveState();
+  lastNightApplied = null;
+  if (!ble || !live) return;
+  if (live.scene !== 1) ble.setScene(1);
+  if (live.usbALowCurrent === true) ble.setUsbALowCurrent(false);
 }
 
 function restartNight() {
@@ -1062,6 +1117,7 @@ els.aiSwitch.addEventListener('click', (e) => {
   e.preventDefault();
   state.ai = !state.ai;
   render();
+  if (state.mode === 'night') applyNightStageToDevice(true);
 });
 
 document.getElementById('wakeDown').addEventListener('click', () => {
