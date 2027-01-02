@@ -217,8 +217,7 @@ function updateBleHeader() {
   if (!ble) return;
   const st = ble.state;
   els.bleDot.className = 'status-dot' + (st.authenticated ? '' : st.connected ? ' warn' : ' off');
-  if (st.authenticated) els.bleLabel.textContent = (st.deviceName || 'CUKTECH 10 Ultra') + ' · Đã kết nối';
-  else if (st.connected) els.bleLabel.textContent = (st.deviceName || 'BLE') + ' · Chưa xác thực';
+  if (st.connected) els.bleLabel.textContent = (st.deviceName || 'CUKTECH 10 Ultra') + ' · Đã kết nối';
   else els.bleLabel.textContent = 'Chưa kết nối BLE';
 }
 
@@ -824,8 +823,8 @@ function openBleSheet() {
       <span id="sheetBleStatus">Chưa kết nối</span>
     </div>
     <label class="ble-field">
-      <span class="eyebrow">MÃ TOKEN MIOT (24 KÝ TỰ HEX)</span>
-      <input class="ble-input" id="bleTokenInput" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Dán mã token 24 ký tự">
+      <span class="eyebrow">MÃ TOKEN MIOT (KHÔNG BẮT BUỘC • 24 KÝ TỰ HEX)</span>
+      <input class="ble-input" id="bleTokenInput" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Bỏ trống nếu chưa có token">
     </label>
     <button class="sheet-action" id="bleScanBtn" type="button">QUÉT THIẾT BỊ CUKTECH</button>
     <button class="ble-link" id="bleScanAnyBtn" type="button">Không thấy củ sạc? Chọn thiết bị khác</button>
@@ -837,7 +836,7 @@ function openBleSheet() {
       <div><dt>Xác thực MiOT</dt><dd id="bleAuthRow">Chưa xác thực</dd></div>
       <div><dt>Chế độ hiển thị</dt><dd id="bleModeRow">Mô phỏng</dd></div>
     </dl>
-    <p class="ble-note">Tắt hẳn Mi Home / Xiaomi Home trước khi ghép — củ sạc chỉ nhận một kết nối Bluetooth. Token chỉ lưu trên máy này.</p>
+    <p class="ble-note">Tắt hẳn Mi Home / Xiaomi Home trước khi ghép — củ sạc chỉ nhận một kết nối Bluetooth. Không có token vẫn ghép nối được; số đo trực tiếp và điều khiển cổng cần token MiOT 24 ký tự hex. Token chỉ lưu trên máy này.</p>
     <p class="ble-note warn" id="bleUnsupported" hidden>Trình duyệt này không hỗ trợ Web Bluetooth (cần Chrome/Edge trên Android hoặc máy tính). App vẫn chạy ở chế độ mô phỏng.</p>
   `;
 

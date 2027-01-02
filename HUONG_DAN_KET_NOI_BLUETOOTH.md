@@ -8,7 +8,7 @@ Phần này đã được cài trong `bluetooth.js` của app web: dịch vụ F
 
 1. Mở app bằng **Chrome hoặc Edge trên Android / máy tính** (Safari và trình duyệt trong app trên iPhone chưa hỗ trợ Web Bluetooth; app vẫn chạy ở chế độ mô phỏng).
 2. Bấm dòng trạng thái **"Chưa kết nối BLE • 220V AC"** ngay dưới tiêu đề để mở bảng **Kết nối Bluetooth**.
-3. Dán **mã token MiOT** 24 ký tự hex rồi rời ô nhập (token chỉ lưu trong bộ nhớ trình duyệt trên máy này).
+3. **Mã token MiOT** 24 ký tự hex là **không bắt buộc**: bỏ trống vẫn ghép nối BLE được (đọc firmware, báo đã kết nối) nhưng số đo trực tiếp và điều khiển cổng cần token. Ai đã có token thì dán vào ô này rồi rời ô nhập; token chỉ lưu trong bộ nhớ trình duyệt trên máy này. Dán token sau khi đã kết nối thì app tự xác thực ngay.
 4. Bấm **QUÉT THIẾT BỊ CUKTECH** → chọn củ sạc trong hộp thoại của trình duyệt. Không thấy thì bấm **"Không thấy củ sạc? Chọn thiết bị khác"** để hiện mọi thiết bị BLE quanh máy. Hộp thoại của trình duyệt hiện đúng tên quảng bá của thiết bị (có thể là tên ngẫu nhiên kiểu MiBeacon); app nhận diện củ sạc qua tên chứa `cuktech`/`njcuk`/`ad1204`, qua product ID `0x660E` trong gói quảng bá FE95, hoặc qua việc thiết bị có đủ kênh MiOT 0010/0019/001A/001B, rồi luôn hiện tên **CUKTECH 10 Ultra** (tên quảng bá gốc xem ở dòng "Tên quảng bá" trong bảng Kết nối).
 5. Khi xác thực xong, số đo trên app chuyển sang **trực tiếp từ củ sạc** (W, V, A, giao thức, bật/tắt cổng), bảng Kết nối hiện **"Trực tiếp từ củ sạc"**. Bấm **NGẮT KẾT NỐI** để quay lại chế độ mô phỏng.
 6. Hẹn giờ bật/tắt vẫn do app giữ; khi đang kết nối thật, tới giờ app gửi lệnh SET PIID 16 xuống củ sạc và đọc lại để xác minh.

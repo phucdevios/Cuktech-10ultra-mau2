@@ -899,7 +899,11 @@
 
       const token = fromHex(state.tokenHex);
       if (!token) {
-        setStatus('Đã kết nối BLE · Nhập mã token MiOT (24 ký tự hex) để đọc số đo và điều khiển');
+        if (state.tokenHex) {
+          setStatus('Đã kết nối CUKTECH · Token không hợp lệ (cần đúng 24 ký tự hex)');
+        } else {
+          setStatus('Đã kết nối CUKTECH · Bỏ qua bước nhập token');
+        }
         return;
       }
 
