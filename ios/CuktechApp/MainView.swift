@@ -515,7 +515,8 @@ private final class WebAppModel: ObservableObject {
 
     func heartbeat(_ ble: BLEManager) {
         let now = webClockMinutes()
-        nowMinutes = now
+        let minuteChanged = now != nowMinutes
+        if minuteChanged { nowMinutes = now }
         let live = ble.isAuthenticated
 
         for index in ports.indices {
@@ -541,7 +542,7 @@ private final class WebAppModel: ObservableObject {
             }
         }
 
-        if live { recordHistory(ble.totalWatts) }
+        if live && minuteChanged { recordHistory(ble.totalWatts) }
 
         if mode == .night {
             let stage = stageIndex()
@@ -708,23 +709,27 @@ private struct LoadRing: View {
     let pct: Double
     let color: Color
     var placeholder: Bool = false
+    @State private var spin: Double = 0
 
     var body: some View {
         ZStack {
             Circle()
                 .stroke(Color(red: 0.094, green: 0.157, blue: 0.200), lineWidth: 9)
-            if pct > 0.5 {
-                TimelineView(.animation) { timeline in
-                    let angle = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 4) / 4 * 360
-                    Circle()
-                        .trim(from: 0, to: CGFloat(min(1, pct / 100)))
-                        .stroke(
-                            AngularGradient(gradient: Gradient(colors: [color, WP.cyan, WP.violet, WP.amber, color]),
-                                            center: .center, angle: .degrees(angle)),
-                            style: StrokeStyle(lineWidth: 9, lineCap: .round)
-                        )
-                        .rotationEffect(.degrees(-90))
-                }
+            if pct > 0.5 && !placeholder {
+                Circle()
+                    .trim(from: 0, to: CGFloat(min(1, pct / 100)))
+                    .stroke(
+                        AngularGradient(gradient: Gradient(colors: [color, WP.cyan, WP.violet, WP.amber, color]),
+                                        center: .center),
+                        style: StrokeStyle(lineWidth: 9, lineCap: .round)
+                    )
+                    .rotationEffect(.degrees(-90 + spin))
+                    .onAppear {
+                        spin = 0
+                        withAnimation(.linear(duration: 4).repeatForever(autoreverses: false)) {
+                            spin = 360
+                        }
+                    }
             } else {
                 Circle()
                     .trim(from: 0, to: 0.01)
@@ -1200,7 +1205,7 @@ private struct OverviewView: View {
 
     private func portCard(_ port: ResolvedPort, live: Bool) -> some View {
         let state = model.ports[port.id - 1]
-        return VStack(alignment: .leading, spacing: 3) {
+        return VStack(alignment: .leading, spacing: 5) {
             HStack {
                 Image(systemName: port.kind == "C" ? "capsule" : "rectangle")
                     .font(.system(size: 16, weight: .semibold))
@@ -1229,7 +1234,7 @@ private struct OverviewView: View {
             }
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(live ? (port.detecting ? "—" : String(format: "%.1f", port.w)) : "—")
-                    .font(.system(size: 23, weight: .heavy, design: .rounded))
+                    .font(.system(size: 26, weight: .heavy, design: .rounded))
                     .foregroundStyle(WP.text)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
@@ -1241,6 +1246,7 @@ private struct OverviewView: View {
                 .font(.system(size: 10))
                 .foregroundStyle(WP.muted)
                 .lineLimit(1)
+            Spacer(minLength: 0)
             HStack(spacing: 4) {
                 ProtoBadge(text: port.proto, key: port.protoKey)
                 Spacer(minLength: 2)
