@@ -148,6 +148,7 @@ const state = {
   wakeMin: 6 * 60,
   nowMin: 19 * 60 + 20,
   nightEnded: false,
+  overnightEnabled: false,
   settings: { scene: 1, timeout: 1, offIdle: false, dirLock: false, usbLow: false },
   history: [],
   chartMode: 'live',
@@ -219,6 +220,8 @@ const els = {
   nightEyebrowText: document.getElementById('nightEyebrowText'),
   nightDeviceNote: document.getElementById('nightDeviceNote'),
   nightRestart: document.getElementById('nightRestart'),
+  overnightSwitch: document.getElementById('overnightSwitch'),
+  overnightState: document.getElementById('overnightState'),
   nightBadge: document.getElementById('nightBadge'),
   nightTemp: document.getElementById('nightTemp'),
   nightCurrent: document.getElementById('nightCurrent'),
@@ -811,18 +814,26 @@ function render() {
   els.nightTotal.textContent = total.toFixed(1);
   els.nightTotal.style.color = color;
   els.nightTotal.style.textShadow = flowing ? `0 0 20px ${glow}` : 'none';
-  els.nightEyebrowText.textContent = `${state.ai ? 'AI QUA ĐÊM' : 'QUA ĐÊM'} • ${stage.name.toUpperCase()}`;
-  els.nightBadge.textContent = state.nightEnded
-    ? `Đã ngắt lúc ${wake}`
-    : liveNight
-      ? 'Số đo trực tiếp'
-      : `Giảm ${Math.max(0, Math.round(100 - pct))}% tải`;
+  els.nightEyebrowText.textContent = state.overnightEnabled
+    ? `${state.ai ? 'AI QUA ĐÊM' : 'QUA ĐÊM'} • ${stage.name.toUpperCase()}`
+    : 'QUA ĐÊM • ĐANG TẮT';
+  els.nightBadge.textContent = !state.overnightEnabled
+    ? 'Đang tắt'
+    : state.nightEnded
+      ? `Đã ngắt lúc ${wake}`
+      : liveNight
+        ? 'Số đo trực tiếp'
+        : `Giảm ${Math.max(0, Math.round(100 - pct))}% tải`;
   els.nightTemp.textContent = liveNight ? '—' : temp + '°C';
   els.nightCurrent.textContent = current.toFixed(1) + 'A';
   els.nightWakeChip.textContent = wake;
   els.nightAllocNote.textContent = `${active} cổng ngủ`;
   els.aiSwitch.setAttribute('aria-checked', String(state.ai));
   els.aiState.textContent = state.ai ? 'Đang bật' : 'Đang tắt';
+  els.overnightSwitch.setAttribute('aria-checked', String(state.overnightEnabled));
+  els.overnightState.textContent = state.overnightEnabled
+    ? 'Sạc qua đêm đang bật — củ sạc tự hạ dòng theo giai đoạn'
+    : 'Sạc qua đêm đang tắt — ban ngày củ sạc sạc bình thường';
   els.wakeTime.textContent = wake;
   els.wakeLeft.textContent = state.nightEnded ? 'Đã ngắt' : `Còn ${remainH}h${String(remainM).padStart(2, '0')}`;
   els.wakeNote.textContent = state.nightEnded ? `Đã ngắt lúc ${wake}` : `Ngắt lúc ${wake}`;
@@ -1097,13 +1108,13 @@ function applyTimers() {
 
 setInterval(() => {
   state.nowMin = (state.nowMin + 1) % 1440;
-  if (state.mode === 'night' && !state.nightEnded && nightRemaining() === 0) endNight();
-  if (state.mode === 'night' && liveState()) applyNightStageToDevice(false);
-  if (state.mode === 'perf' && liveState()) applyBoostToDevice(false);
+  if (state.overnightEnabled && !state.nightEnded && nightRemaining() === 0) endNight();
+  if (state.overnightEnabled && liveState()) applyNightStageToDevice(false);
+  if (state.mode === 'perf' && liveState() && !state.overnightEnabled) applyBoostToDevice(false);
   const changed = applyTimers();
   render();
   recordHistory(computeTotal().total);
-  if (state.mode === 'night') {
+  if (state.overnightEnabled) {
     const stage = nightStage();
     if (lastLoggedStage !== stage.index) {
       const previous = lastLoggedStage;
@@ -1495,31 +1506,44 @@ function setMode(mode) {
   viewNight.hidden = mode !== 'night';
   document.querySelectorAll('.mode').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
 
-  // Entering the overnight screen sends its stage settings again; leaving it
-  // puts the charger back on normal settings.
+  // Qua đêm có công tắc riêng nên đổi tab không tự bật/tắt; rời tab Hiệu năng
+  // (khi không bật Qua đêm) thì trả củ sạc về thiết lập thường.
   if (mode === 'night') {
     lastNightApplied = null;
-  } else {
+    if (state.overnightEnabled) syncNightToDevice();
+  } else if (!state.overnightEnabled) {
     restoreNormalOnDevice();
   }
 
-  // Entering the overnight screen starts a fresh session if last night's
-  // session already ended and the new wake-up time is still ahead.
-  if (mode === 'night' && state.nightEnded && nightRemaining() > 0) {
-    state.nightEnded = false;
-    PORTS.forEach((p) => {
-      if (p.on) return;
-      if (liveState()) togglePort(p.id, true);
-      else {
-        p.on = true;
-        detect(p.id);
-      }
-    });
-  }
-
   render();
-  if (mode === 'night') syncNightToDevice();
-  if (mode === 'perf') applyBoostToDevice(true);
+  if (mode === 'perf' && !state.overnightEnabled) applyBoostToDevice(true);
+}
+
+// Master switch for the overnight mode: only when on are the stage settings
+// sent to the charger; turning it off returns the charger to normal charging.
+function setOvernight(enabled) {
+  state.overnightEnabled = enabled;
+  lastNightApplied = null;
+  lastLoggedStage = null;
+  logLine('Sạc qua đêm → ' + (enabled ? 'bật' : 'tắt'));
+  if (enabled) {
+    state.nightEnded = false;
+    if (liveState()) {
+      syncNightToDevice();
+      notifyEvent('Qua đêm', 'Đã bật sạc qua đêm — áp dụng cho củ sạc');
+    }
+  } else {
+    const ble = window.CuktechBLE;
+    const live = liveState();
+    if (ble && live) {
+      if (live.scene !== 1) ble.setScene(1);
+      if (live.usbALowCurrent === true) ble.setUsbALowCurrent(false);
+      PORTS.forEach((p, i) => {
+        if (p.on) ble.setCountdown(i + 1, 0);
+      });
+    }
+  }
+  render();
 }
 
 // Ends the overnight session: every port is switched off and the plan shows
@@ -1548,7 +1572,7 @@ function endNight() {
 // so it switches off on its own even if the app is closed.
 function syncNightToDevice() {
   const ble = window.CuktechBLE;
-  if (!ble || !liveState() || state.mode !== 'night' || state.nightEnded) return;
+  if (!ble || !liveState() || !state.overnightEnabled || state.nightEnded) return;
   const remaining = Math.max(1, Math.min(1440, nightRemaining() || 1440));
   PORTS.forEach((p, i) => {
     if (p.on) ble.setCountdown(i + 1, remaining);
@@ -1573,7 +1597,7 @@ function sceneLabel(value) {
 function applyNightStageToDevice(force) {
   const ble = window.CuktechBLE;
   const live = liveState();
-  if (!ble || !live || state.mode !== 'night') return;
+  if (!ble || !live || !state.overnightEnabled) return;
   const stage = nightStage();
   const token = state.ai ? stage.index : 'plain';
   if (!force && lastNightApplied === token) return;
@@ -1680,6 +1704,7 @@ function saveState(force) {
     ai: state.ai,
     wakeMin: state.wakeMin,
     nightEnded: state.nightEnded,
+    overnightEnabled: state.overnightEnabled,
     settings: state.settings,
     notifyEnabled: state.notifyEnabled,
     ports: PORTS.map((p) => ({
@@ -1712,6 +1737,7 @@ function restoreState() {
   state.ai = data.ai !== false;
   if (typeof data.wakeMin === 'number') state.wakeMin = ((Math.floor(data.wakeMin) % 1440) + 1440) % 1440;
   state.nightEnded = data.nightEnded === true;
+  state.overnightEnabled = data.overnightEnabled === true;
   if (data.settings && typeof data.settings === 'object') {
     state.settings = { ...state.settings, ...data.settings };
   }
@@ -1738,7 +1764,7 @@ function restoreState() {
   for (let i = 0; i < missed; i++) {
     state.nowMin = (state.nowMin + 1) % 1440;
     applyTimers();
-    if (state.mode === 'night' && !state.nightEnded && nightRemaining() === 0) endNight();
+    if (state.overnightEnabled && !state.nightEnded && nightRemaining() === 0) endNight();
   }
 }
 
@@ -1749,6 +1775,9 @@ document.addEventListener('visibilitychange', () => {
 
 document.getElementById('bleButton').addEventListener('click', openBleSheet);
 els.settingsButton.addEventListener('click', openSettingsSheet);
+if (els.overnightSwitch) {
+  els.overnightSwitch.addEventListener('click', () => setOvernight(!state.overnightEnabled));
+}
 
 if (window.CuktechBLE) {
   window.CuktechBLE.onUpdate(() => {

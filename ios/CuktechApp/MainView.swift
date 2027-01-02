@@ -239,6 +239,7 @@ private final class WebAppModel: ObservableObject {
     @Published var nowMinutes = webClockMinutes()
     @Published var nightEnded = false
     @Published var sceneChoice: UInt8 = 1
+    @Published var overnightEnabled: Bool = UserDefaults.standard.bool(forKey: "cuktech.overnight.enabled")
     @Published var notificationsEnabled = false
     @Published var showHistory = false
     @Published var history: [Double] = WebAppModel.loadHistory()
@@ -439,23 +440,36 @@ private final class WebAppModel: ObservableObject {
     func setMode(_ newMode: WebMode, ble: BLEManager) {
         let previous = mode
         mode = newMode
-        if newMode == .night {
-            lastNightApplied = nil
-            if nightEnded && remaining() > 0 {
-                nightEnded = false
-                if !ble.isAuthenticated {
-                    for index in ports.indices { ports[index].on = true }
-                }
-            }
-        }
-        if previous == .night && newMode != .night {
-            lastNightApplied = nil
-            restoreNormalOnDevice(ble, restoreLow: true)
-        }
         if newMode == .perf { lastPerfApplied = nil }
         if previous == .perf && newMode != .perf {
             lastPerfApplied = nil
             restoreNormalOnDevice(ble, restoreLow: false)
+        }
+    }
+
+    /// Bật/tắt hẳn chế độ Qua đêm: chỉ khi bật thì củ sạc mới bị áp thiết lập
+    /// theo giai đoạn; tắt thì trả củ sạc về sạc bình thường.
+    func setOvernight(_ enabled: Bool, ble: BLEManager) {
+        overnightEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: "cuktech.overnight.enabled")
+        lastNightApplied = nil
+        lastStageLogged = nil
+        logLine("Sạc qua đêm → \(enabled ? "bật" : "tắt")")
+        if enabled {
+            nightEnded = false
+            if ble.isAuthenticated {
+                syncNight(ble, force: true)
+                notifyEvent("Qua đêm", "Đã bật sạc qua đêm — áp dụng cho củ sạc")
+            }
+        } else if ble.isAuthenticated {
+            let mask = ble.portMask ?? 0
+            Task { @MainActor in
+                if ble.selectedScene != 1 { _ = await ble.setScene(1) }
+                if ble.usbALowCurrent == true { _ = await ble.setBool(0x0F, value: false) }
+                for port in 1...4 where (mask & UInt32(1 << (port - 1))) != 0 {
+                    _ = await ble.setPortCountdown(port, minutes: 0)
+                }
+            }
         }
     }
 
@@ -544,7 +558,7 @@ private final class WebAppModel: ObservableObject {
 
         if live && minuteChanged { recordHistory(ble.totalWatts) }
 
-        if mode == .night {
+        if overnightEnabled {
             let stage = stageIndex()
             if lastStageLogged != stage {
                 if let previous = lastStageLogged, previous != stage, !nightEnded {
@@ -556,7 +570,7 @@ private final class WebAppModel: ObservableObject {
             lastStageLogged = nil
         }
 
-        if mode == .night && !nightEnded && remaining() == 0 {
+        if overnightEnabled && !nightEnded && remaining() == 0 {
             nightEnded = true
             notifyEvent("Qua đêm", "Đã ngắt sạc lúc \(webClockText(wakeMinutes))")
             if live {
@@ -566,14 +580,16 @@ private final class WebAppModel: ObservableObject {
             }
         }
 
-        if mode == .night { syncNight(ble) }
-        if mode == .perf { syncPerf(ble) }
+        if overnightEnabled { syncNight(ble) }
+        if mode == .perf && !overnightEnabled { syncPerf(ble) }
     }
 
-    private func syncNight(_ ble: BLEManager) {
-        guard ble.isAuthenticated, ai, !nightEnded else { return }
+    private func syncNight(_ ble: BLEManager, force: Bool = false) {
+        guard ble.isAuthenticated, overnightEnabled, ai, !nightEnded else { return }
         let stage = stageIndex()
-        guard lastNightApplied != stage else { return }
+        if !force {
+            guard lastNightApplied != stage else { return }
+        }
         lastNightApplied = stage
         let targetScene: UInt8 = stage == 0 ? 1 : 4
         let targetLow = stage == 2
@@ -1463,7 +1479,7 @@ private struct NightView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 5) {
                             Circle().fill(WP.cyan).frame(width: 6, height: 6)
-                            WebEyebrow(text: "\((model.ai ? "AI QUA ĐÊM" : "QUA ĐÊM")) • \(model.stageName(stage).uppercased())", color: Color(red: 0.561, green: 0.902, blue: 0.949))
+                            WebEyebrow(text: model.overnightEnabled ? "\((model.ai ? "AI QUA ĐÊM" : "QUA ĐÊM")) • \(model.stageName(stage).uppercased())" : "QUA ĐÊM • ĐANG TẮT", color: Color(red: 0.561, green: 0.902, blue: 0.949))
                         }
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text(live ? String(format: "%.1f", total) : "—")
@@ -1479,7 +1495,7 @@ private struct NightView: View {
                             Text("/ 120W Max")
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(Color(red: 0.545, green: 0.631, blue: 0.678))
-                            Text(model.nightEnded ? "Đã ngắt lúc \(wake)" : (live ? "Số đo trực tiếp" : "Chưa kết nối"))
+                            Text(!model.overnightEnabled ? "Đang tắt" : (model.nightEnded ? "Đã ngắt lúc \(wake)" : (live ? "Số đo trực tiếp" : "Chưa kết nối")))
                                 .font(.system(size: 10, weight: .bold))
                                 .foregroundStyle(Color(red: 0.498, green: 0.890, blue: 0.937))
                                 .padding(.horizontal, 6)
@@ -1499,8 +1515,8 @@ private struct NightView: View {
                         WebSwitch(isOn: model.ai, tint: WP.cyan) {
                             model.ai.toggle()
                         }
-                        .disabled(!live)
-                        .opacity(live ? 1 : 0.5)
+                        .disabled(!live || !model.overnightEnabled)
+                        .opacity(live && model.overnightEnabled ? 1 : 0.5)
                         Text(model.ai ? "Đang bật" : "Đang tắt")
                             .font(.system(size: 8.5))
                             .foregroundStyle(WP.dim)
@@ -1522,9 +1538,26 @@ private struct NightView: View {
                 HStack {
                     WebEyebrow(text: "LỘ TRÌNH SẠC QUA ĐÊM")
                     Spacer()
-                    Text(model.nightEnded ? "Đã ngắt lúc \(wake)" : "Ngắt lúc \(wake)")
+                    Text(!model.overnightEnabled ? "Chưa bật" : (model.nightEnded ? "Đã ngắt lúc \(wake)" : "Ngắt lúc \(wake)"))
                         .font(.system(size: 10))
                         .foregroundStyle(WP.dim)
+                }
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(model.overnightEnabled ? "Sạc qua đêm đang bật" : "Sạc qua đêm đang tắt")
+                            .font(.system(size: 11.5, weight: .bold))
+                            .foregroundStyle(model.overnightEnabled ? Color(red: 0.561, green: 0.902, blue: 0.949) : WP.muted)
+                        Text(model.overnightEnabled
+                             ? "Củ sạc tự hạ dòng theo giai đoạn tới giờ thức dậy"
+                             : "Chỉ bật khi đi ngủ — ban ngày củ sạc sạc bình thường")
+                            .font(.system(size: 9))
+                            .foregroundStyle(WP.dim)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 4)
+                    WebSwitch(isOn: model.overnightEnabled, tint: WP.cyan) {
+                        model.setOvernight(!model.overnightEnabled, ble: ble)
+                    }
                 }
                 HStack(spacing: 4) {
                     ForEach(0..<4, id: \.self) { index in
