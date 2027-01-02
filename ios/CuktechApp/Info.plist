@@ -5,7 +5,7 @@
   <key>CFBundleDevelopmentRegion</key>
   <string>$(DEVELOPMENT_LANGUAGE)</string>
   <key>CFBundleDisplayName</key>
-  <string>Cuktech Web</string>
+  <string>Cuktech 10 Ultra</string>
   <key>CFBundleExecutable</key>
   <string>$(EXECUTABLE_NAME)</string>
   <key>CFBundleIdentifier</key>
@@ -22,6 +22,10 @@
   <string>$(CURRENT_PROJECT_VERSION)</string>
   <key>LSRequiresIPhoneOS</key>
   <true/>
+  <key>NSBluetoothAlwaysUsageDescription</key>
+  <string>App dùng Bluetooth để kết nối và điều khiển củ sạc CUKTECH 10 Ultra.</string>
+  <key>NSBluetoothPeripheralUsageDescription</key>
+  <string>App dùng Bluetooth để kết nối và điều khiển củ sạc CUKTECH 10 Ultra.</string>
   <key>UIApplicationSceneManifest</key>
   <dict>
     <key>UIApplicationSupportsMultipleScenes</key>
