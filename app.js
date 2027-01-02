@@ -175,6 +175,8 @@ const els = {
   ringFill: document.getElementById('ringFill'),
   ringSpin: document.getElementById('ringSpin'),
   effBadge: document.getElementById('effBadge'),
+  tftEyebrow: document.getElementById('tftEyebrow'),
+  tftTitle: document.getElementById('tftTitle'),
   tempValue: document.getElementById('tempValue'),
   perfTotal: document.getElementById('perfTotal'),
   perfEff: document.getElementById('perfEff'),
@@ -525,6 +527,27 @@ function render() {
   els.ringSpin.style.opacity = flowing ? '1' : '0';
   els.ringSpin.style.animationDuration = Math.max(1.4, 4 - pct * 0.025).toFixed(2) + 's';
   els.effBadge.textContent = eff + '% hiệu suất';
+
+  // TFT strip: mirrors what the charger reports once MiOT is authenticated
+  const live = liveState();
+  if (live) {
+    els.tftEyebrow.textContent = 'MÀN HÌNH TFT CỦ SẠC • TRỰC TIẾP';
+    let top = null;
+    PORTS.forEach((p, i) => {
+      const proto = live.protocols[i + 1];
+      if (!p.on || !proto || !proto.code) return;
+      const watts = p.w > 0 ? p.w : proto.watts;
+      if (!top || watts > top.watts) top = { label: proto.label, watts };
+    });
+    if (top) {
+      els.tftTitle.textContent = `${top.label} • ${Math.round(top.watts)}W`;
+    } else {
+      els.tftTitle.textContent = active ? 'Đang sạc • Chưa thoả thuận giao thức' : 'Chưa có cổng sạc';
+    }
+  } else {
+    els.tftEyebrow.textContent = 'MÀN HÌNH TFT CỦ SẠC';
+    els.tftTitle.textContent = 'PD 3.1 • Sạc siêu nhanh';
+  }
 
   els.tempValue.textContent = temp + '°C';
   els.statusTime.textContent = formatClock(state.nowMin);
