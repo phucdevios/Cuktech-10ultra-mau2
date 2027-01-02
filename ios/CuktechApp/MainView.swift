@@ -274,27 +274,23 @@ private final class WebAppModel: ObservableObject {
         let live = ble.isAuthenticated
         return ports.map { port in
             let charger = webChargers[port.id - 1]
-            let device = webDevices[port.deviceIdx]
             if live {
                 let reading = ble.portReadings[port.id]
                 let proto = ble.portProtocols[port.id]
                 let mask = ble.portMask
                 let on: Bool = mask == nil ? port.on : ((mask! & UInt32(1 << (port.id - 1))) != 0)
-                let label = proto?.label ?? "Chưa nhận diện"
                 return ResolvedPort(id: port.id, name: port.name, kind: port.kind, tint: port.tint,
                                     max: charger.max,
                                     w: on ? (reading?.watts ?? 0) : 0,
                                     v: reading?.voltageVolts ?? 0,
                                     a: on ? (reading?.currentAmps ?? 0) : 0,
-                                    proto: label, protoKey: webProtoKey(label),
-                                    deviceName: device.name, on: on, detecting: false)
+                                    proto: proto?.label ?? "—", protoKey: webProtoKey(proto?.label),
+                                    deviceName: "Trực tiếp", on: on, detecting: false)
             }
-            let sim = negotiate(port, device: device, charger: charger)
             return ResolvedPort(id: port.id, name: port.name, kind: port.kind, tint: port.tint,
-                                max: charger.max, w: sim.w, v: sim.v, a: sim.a,
-                                proto: sim.proto, protoKey: sim.key,
-                                deviceName: sim.detecting ? "Đang nhận diện…" : device.name,
-                                on: port.on, detecting: sim.detecting)
+                                max: charger.max, w: 0, v: 0, a: 0,
+                                proto: "—", protoKey: "scan",
+                                deviceName: "Chưa kết nối", on: false, detecting: false)
         }
     }
 
@@ -601,6 +597,7 @@ private struct ProtoBadge: View {
 private struct LoadRing: View {
     let pct: Double
     let color: Color
+    var placeholder: Bool = false
 
     var body: some View {
         ZStack {
@@ -624,9 +621,9 @@ private struct LoadRing: View {
                     .stroke(Color(red: 0.13, green: 0.2, blue: 0.24), lineWidth: 9)
             }
             VStack(spacing: 2) {
-                Text("\(Int(pct.rounded()))%")
+                Text(placeholder ? "—" : "\(Int(pct.rounded()))%")
                     .font(.system(size: 19, weight: .bold, design: .rounded))
-                    .foregroundStyle(pct > 0.5 ? color : WP.muted)
+                    .foregroundStyle(pct > 0.5 && !placeholder ? color : WP.muted)
                 Text("Tải thực")
                     .font(.system(size: 9))
                     .foregroundStyle(WP.muted)
@@ -781,9 +778,6 @@ struct WebRootView: View {
     }
 
     private var header: some View {
-        let totals = model.totals(ble)
-        let pct = min(100, totals.total / 120 * 100)
-        let temp = Int((24 + pct * 0.205).rounded())
         let live = ble.isAuthenticated
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 7) {
@@ -804,7 +798,7 @@ struct WebRootView: View {
                     Image(systemName: "thermometer.medium")
                         .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(WP.green)
-                    Text(live ? "LIVE" : "\(temp)°C")
+                    Text(live ? "LIVE" : "—")
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(WP.text)
                 }
@@ -882,13 +876,14 @@ private struct OverviewView: View {
     let openPort: (Int) -> Void
 
     var body: some View {
+        let live = ble.isAuthenticated
         let ports = model.resolved(ble)
         let total = ports.reduce(0.0) { $0 + $1.w }
-        let pct = min(100, total / 120 * 100)
+        let pct = live ? min(100, total / 120 * 100) : 0
         let eff = min(96, Int((78 + pct * 0.17).rounded()))
-        let color = total > 0.05 ? webLoadColor(pct) : WP.muted
+        let color = live ? webLoadColor(pct) : WP.muted
         VStack(spacing: 9) {
-            totalPanel(total: total, pct: pct, eff: eff, color: color, ports: ports)
+            totalPanel(total: total, pct: pct, eff: eff, color: color, ports: ports, live: live)
             HStack {
                 Text("4 CỔNG SẠC (2×2)")
                     .font(.system(size: 12, weight: .bold))
@@ -900,13 +895,13 @@ private struct OverviewView: View {
             }
             VStack(spacing: 10) {
                 HStack(spacing: 10) {
-                    portCard(ports[0])
-                    portCard(ports[1])
+                    portCard(ports[0], live: live)
+                    portCard(ports[1], live: live)
                 }
                 .frame(maxHeight: .infinity)
                 HStack(spacing: 10) {
-                    portCard(ports[2])
-                    portCard(ports[3])
+                    portCard(ports[2], live: live)
+                    portCard(ports[3], live: live)
                 }
                 .frame(maxHeight: .infinity)
             }
@@ -914,14 +909,14 @@ private struct OverviewView: View {
         }
     }
 
-    private func totalPanel(total: Double, pct: Double, eff: Int, color: Color, ports: [ResolvedPort]) -> some View {
+    private func totalPanel(total: Double, pct: Double, eff: Int, color: Color, ports: [ResolvedPort], live: Bool) -> some View {
         VStack(spacing: 12) {
             HStack(spacing: 14) {
-                LoadRing(pct: pct, color: color)
+                LoadRing(pct: pct, color: color, placeholder: !live)
                 VStack(alignment: .leading, spacing: 4) {
                     WebEyebrow(text: "TỔNG CÔNG SUẤT")
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(String(format: "%.1f", total))
+                        Text(live ? String(format: "%.1f", total) : "—")
                             .font(.system(size: 38, weight: .heavy, design: .rounded))
                             .foregroundStyle(color)
                             .shadow(color: color.opacity(0.4), radius: 10)
@@ -935,13 +930,13 @@ private struct OverviewView: View {
                         Text("/ 120W Max")
                             .font(.system(size: 12))
                             .foregroundStyle(Color(red: 0.545, green: 0.631, blue: 0.678))
-                        Text("\(eff)% hiệu suất")
+                        Text(live ? "\(eff)% hiệu suất" : "Chưa kết nối")
                             .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(WP.green)
+                            .foregroundStyle(live ? WP.green : WP.muted)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 3)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(WP.green.opacity(0.1)))
-                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(WP.green.opacity(0.25), lineWidth: 1))
+                            .background(RoundedRectangle(cornerRadius: 6).fill((live ? WP.green : WP.muted).opacity(0.1)))
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke((live ? WP.green : WP.muted).opacity(0.25), lineWidth: 1))
                     }
                 }
                 Spacer(minLength: 0)
@@ -952,20 +947,19 @@ private struct OverviewView: View {
                     Capsule()
                         .fill(LinearGradient(colors: [WP.cyan, Color(red: 0.498, green: 0.702, blue: 1.0), WP.orange],
                                              startPoint: .leading, endPoint: .trailing))
-                        .frame(width: max(4, geo.size.width * pct / 100))
+                        .frame(width: live ? max(4, geo.size.width * pct / 100) : 0)
                 }
             }
             .frame(height: 8)
-            tftStrip(ports: ports)
+            tftStrip(ports: ports, live: live)
         }
         .webPanel()
     }
 
-    private func tftStrip(ports: [ResolvedPort]) -> some View {
-        let live = ble.isAuthenticated
-        var title = "PD 3.1 • Sạc siêu nhanh"
+    private func tftStrip(ports: [ResolvedPort], live: Bool) -> some View {
+        var title = "Chưa kết nối củ sạc"
         if live {
-            if let top = ports.filter({ $0.on && $0.proto != "Chưa nhận diện" }).max(by: { $0.w < $1.w }) {
+            if let top = ports.filter({ $0.on && $0.proto != "—" }).max(by: { $0.w < $1.w }) {
                 title = "\(top.proto) • \(Int(top.w.rounded()))W"
             } else {
                 title = ports.contains(where: { $0.on }) ? "Đang sạc • Chưa thoả thuận giao thức" : "Chưa có cổng sạc"
@@ -1007,7 +1001,7 @@ private struct OverviewView: View {
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(WP.panelBorder, lineWidth: 1))
     }
 
-    private func portCard(_ port: ResolvedPort) -> some View {
+    private func portCard(_ port: ResolvedPort, live: Bool) -> some View {
         let state = model.ports[port.id - 1]
         return VStack(alignment: .leading, spacing: 3) {
             HStack {
@@ -1015,9 +1009,11 @@ private struct OverviewView: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(port.tint)
                 Spacer()
-                WebSwitch(isOn: port.on, tint: WP.cyan) {
+                WebSwitch(isOn: live && port.on, tint: WP.cyan) {
                     model.togglePort(port.id, ble: ble)
                 }
+                .disabled(!live)
+                .opacity(live ? 1 : 0.5)
             }
             HStack(spacing: 5) {
                 Text(port.name)
@@ -1035,7 +1031,7 @@ private struct OverviewView: View {
                 }
             }
             HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text(port.detecting ? "—" : String(format: "%.1f", port.w))
+                Text(live ? (port.detecting ? "—" : String(format: "%.1f", port.w)) : "—")
                     .font(.system(size: 23, weight: .heavy, design: .rounded))
                     .foregroundStyle(WP.text)
                     .lineLimit(1)
@@ -1044,7 +1040,7 @@ private struct OverviewView: View {
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(Color(red: 0.498, green: 0.890, blue: 0.937))
             }
-            Text(port.on ? (port.detecting ? "Đang đàm phán…" : String(format: "%.0fV / %.2fA", port.v, port.a)) : "Không tải")
+            Text(live ? (port.on ? (port.detecting ? "Đang đàm phán…" : String(format: "%.0fV / %.2fA", port.v, port.a)) : "Không tải") : "Chưa kết nối")
                 .font(.system(size: 10))
                 .foregroundStyle(WP.muted)
                 .lineLimit(1)
@@ -1066,7 +1062,7 @@ private struct OverviewView: View {
         )
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(port.tint.opacity(port.on ? 1 : 0.55), lineWidth: 1))
         .shadow(color: port.on ? port.tint.opacity(0.25) : .clear, radius: 8)
-        .opacity(port.on ? 1 : 0.55)
+        .opacity(live ? (port.on ? 1 : 0.55) : 0.8)
         .contentShape(Rectangle())
         .onTapGesture { openPort(port.id) }
     }
@@ -1092,7 +1088,7 @@ private struct PerfView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         WebEyebrow(text: "CÔNG SUẤT HIỆU NĂNG")
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text(String(format: "%.1f", total))
+                            Text(live ? String(format: "%.1f", total) : "—")
                                 .font(.system(size: 34, weight: .heavy, design: .rounded))
                                 .foregroundStyle(color)
                                 .lineLimit(1)
@@ -1105,13 +1101,13 @@ private struct PerfView: View {
                             Text("/ 120W Max")
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(Color(red: 0.545, green: 0.631, blue: 0.678))
-                            Text("\(eff)% hiệu suất")
+                            Text(live ? "\(eff)% hiệu suất" : "Chưa kết nối")
                                 .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(WP.green)
+                                .foregroundStyle(live ? WP.green : WP.muted)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
-                                .background(RoundedRectangle(cornerRadius: 6).fill(WP.green.opacity(0.1)))
-                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(WP.green.opacity(0.25), lineWidth: 1))
+                                .background(RoundedRectangle(cornerRadius: 6).fill((live ? WP.green : WP.muted).opacity(0.1)))
+                                .overlay(RoundedRectangle(cornerRadius: 6).stroke((live ? WP.green : WP.muted).opacity(0.25), lineWidth: 1))
                         }
                     }
                     Spacer(minLength: 0)
@@ -1123,7 +1119,9 @@ private struct PerfView: View {
                         WebSwitch(isOn: model.boost, tint: WP.cyan) {
                             model.boost.toggle()
                         }
-                        Text(live ? (model.boost ? "MAX PORT" : "AI AUTO") : (model.boost ? "Đang bật" : "Đang tắt"))
+                        .disabled(!live)
+                        .opacity(live ? 1 : 0.5)
+                        Text(live ? (model.boost ? "MAX PORT" : "AI AUTO") : "Chưa kết nối")
                             .font(.system(size: 8.5))
                             .foregroundStyle(WP.dim)
                             .lineLimit(1)
@@ -1134,9 +1132,9 @@ private struct PerfView: View {
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(WP.panelBorder, lineWidth: 1))
                 }
                 HStack(spacing: 8) {
-                    Chip(symbol: "thermometer.medium", text: live ? "—" : "\(Int((24 + pct * 0.205).rounded()))°C")
+                    Chip(symbol: "thermometer.medium", text: "—")
                     Chip(symbol: "bolt.fill", text: "220V AC")
-                    Chip(symbol: "gauge", text: String(format: "%.1fA", current))
+                    Chip(symbol: "gauge", text: live ? String(format: "%.1fA", current) : "—")
                 }
             }
             .webPanel()
@@ -1149,7 +1147,14 @@ private struct PerfView: View {
                         .font(.system(size: 10))
                         .foregroundStyle(WP.dim)
                 }
-                PowerChart(pct: pct)
+                if live {
+                    PowerChart(pct: pct)
+                } else {
+                    Text("Chưa kết nối củ sạc — chưa có đường cong công suất")
+                        .font(.system(size: 11))
+                        .foregroundStyle(WP.dim)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }
             .webPanel()
             .frame(maxHeight: .infinity)
@@ -1158,7 +1163,7 @@ private struct PerfView: View {
                 HStack {
                     WebEyebrow(text: "PHÂN BỔ THEO CỔNG")
                     Spacer()
-                    Text(live ? "Trực tiếp · \(liveSceneName)" : "\(ports.filter { $0.on }.count) cổng hoạt động")
+                    Text(live ? "Trực tiếp · \(liveSceneName)" : "Chưa kết nối")
                         .font(.system(size: 10))
                         .foregroundStyle(WP.dim)
                         .lineLimit(1)
@@ -1211,7 +1216,7 @@ private struct NightView: View {
                             WebEyebrow(text: "\((model.ai ? "AI QUA ĐÊM" : "QUA ĐÊM")) • \(model.stageName(stage).uppercased())", color: Color(red: 0.561, green: 0.902, blue: 0.949))
                         }
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text(String(format: "%.1f", total))
+                            Text(live ? String(format: "%.1f", total) : "—")
                                 .font(.system(size: 34, weight: .heavy, design: .rounded))
                                 .foregroundStyle(color)
                                 .lineLimit(1)
@@ -1224,7 +1229,7 @@ private struct NightView: View {
                             Text("/ 120W Max")
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(Color(red: 0.545, green: 0.631, blue: 0.678))
-                            Text(model.nightEnded ? "Đã ngắt lúc \(wake)" : (live ? "Số đo trực tiếp" : "Giảm \(max(0, Int((100 - pct).rounded())))% tải"))
+                            Text(model.nightEnded ? "Đã ngắt lúc \(wake)" : (live ? "Số đo trực tiếp" : "Chưa kết nối"))
                                 .font(.system(size: 10, weight: .bold))
                                 .foregroundStyle(Color(red: 0.498, green: 0.890, blue: 0.937))
                                 .padding(.horizontal, 6)
@@ -1244,6 +1249,8 @@ private struct NightView: View {
                         WebSwitch(isOn: model.ai, tint: WP.cyan) {
                             model.ai.toggle()
                         }
+                        .disabled(!live)
+                        .opacity(live ? 1 : 0.5)
                         Text(model.ai ? "Đang bật" : "Đang tắt")
                             .font(.system(size: 8.5))
                             .foregroundStyle(WP.dim)
@@ -1254,8 +1261,8 @@ private struct NightView: View {
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(WP.panelBorder, lineWidth: 1))
                 }
                 HStack(spacing: 8) {
-                    Chip(symbol: "thermometer.medium", text: live ? "—" : "\(Int((24 + pct * 0.205).rounded()))°C")
-                    Chip(symbol: "gauge", text: String(format: "%.1fA", current))
+                    Chip(symbol: "thermometer.medium", text: "—")
+                    Chip(symbol: "gauge", text: live ? String(format: "%.1fA", current) : "—")
                     Chip(symbol: "moon.stars.fill", text: wake)
                 }
             }
@@ -1417,7 +1424,7 @@ private struct PortDetailSheet: View {
                     .buttonStyle(.plain)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(info.detecting ? "—" : String(format: "%.1f", info.w))
+                    Text(live ? (info.detecting ? "—" : String(format: "%.1f", info.w)) : "—")
                         .font(.system(size: 36, weight: .heavy, design: .rounded))
                         .foregroundStyle(WP.text)
                     Text("W")
@@ -1429,7 +1436,7 @@ private struct PortDetailSheet: View {
                         ProtoBadge(text: info.proto, key: info.protoKey)
                     }
                     infoRow("Điện áp / dòng") {
-                        Text(info.on && !info.detecting ? String(format: "%.0fV / %.2fA", info.v, info.a) : (info.detecting ? "Đang đàm phán…" : "Chưa cấp nguồn"))
+                        Text(live ? (info.on && !info.detecting ? String(format: "%.0fV / %.2fA", info.v, info.a) : (info.detecting ? "Đang đàm phán…" : "Không tải")) : "Chưa kết nối")
                             .font(.system(size: 12.5, weight: .semibold))
                             .foregroundStyle(WP.text)
                     }
@@ -1452,28 +1459,11 @@ private struct PortDetailSheet: View {
                     timerRow(title: "Bật cổng lúc", value: state.timerOn, onChange: { model.ports[port - 1].timerOn = $0 })
                 }
                 VStack(alignment: .leading, spacing: 6) {
-                    WebEyebrow(text: live ? "THIẾT BỊ CẮM THỬ (CHỈ DÙNG CHO MÔ PHỎNG)" : "THIẾT BỊ CẮM THỬ (MỌI CỔNG ĐỀU THỬ ĐƯỢC)")
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
-                        ForEach(0..<webDevices.count, id: \.self) { index in
-                            let active = state.deviceIdx == index
-                            Button {
-                                model.selectDevice(port, deviceIdx: index, ble: ble)
-                            } label: {
-                                Text(webDevices[index].name)
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(active ? Color(red: 0.561, green: 0.902, blue: 0.949) : WP.muted)
-                                    .lineLimit(1)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.vertical, 8)
-                                    .padding(.horizontal, 9)
-                                    .background(RoundedRectangle(cornerRadius: 10).fill(active ? Color(red: 0.059, green: 0.165, blue: 0.200) : WP.inner))
-                                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(active ? Color(red: 0.106, green: 0.290, blue: 0.345) : WP.panelBorder, lineWidth: 1))
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(live)
-                            .opacity(live ? 0.5 : 1)
-                        }
-                    }
+                    WebEyebrow(text: "THIẾT BỊ NHẬN DIỆN")
+                    Text(live ? "Củ sạc tự nhận diện thiết bị qua giao thức (PD / QC / PPS / Mi Turbo…) — app chỉ hiển thị những gì máy báo về." : "Chưa kết nối củ sạc — chưa có dữ liệu thiết bị.")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(WP.dim)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Button {
                     model.togglePort(port, ble: ble)
@@ -1487,6 +1477,8 @@ private struct PortDetailSheet: View {
                         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(red: 0.106, green: 0.290, blue: 0.345), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
+                .disabled(!live)
+                .opacity(live ? 1 : 0.5)
             }
             .padding(18)
         }
